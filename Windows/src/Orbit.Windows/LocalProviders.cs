@@ -117,8 +117,10 @@ internal static class LocalProviders
                     }
                 }catch{limited=true;}
             }
-            foreach(var file in files.OrderByDescending(f=>f.LastWriteTimeUtc).Take(24))
+            int included=0;
+            foreach(var file in files.OrderByDescending(f=>f.LastWriteTimeUtc))
             {
+                if(included==24)break;
                 if(watch.Elapsed.TotalSeconds>4){limited=true;break;}
                 try {
                 using var stream=new FileStream(file.FullName,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
@@ -147,6 +149,7 @@ internal static class LocalProviders
                 title=title.Replace('\r',' ').Replace('\n',' ');if(title.Length>160)title=title[..160];
                 var id=result.DisplayId("claude:"+file.FullName);result.AgentMap[id]="claude";
                 result.Agents.Add(new(){["id"]=id,["provider"]="claude",["title"]=title,["project"]=project,["updated"]=new DateTimeOffset(file.LastWriteTimeUtc).ToUnixTimeSeconds(),["status"]="최근 기록",["openMode"]=AppLinks.Registered("claude")?"appHome":"unavailable"});
+                included++;
                 }catch{limited=true;}
             }
             result.Statuses.Add(Status("claude","connected",limited?"일부 범위만 검색됨 · 기록 접근/형식 확인 필요":"로컬 기록 연결됨 · 앱에서 작업 직접 선택",0,limited));

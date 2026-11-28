@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -43,7 +46,10 @@ internal sealed class DdayStore
     {
         this.path = path;
         if (seed != null) items = seed.Select(Clone).ToList();
-        else Load();
+        else if(path!=null) {
+            try {items=ReadLatest(path);}
+            catch { Error = LoadMessage; }
+        }
     }
     internal static DdayStore Memory(IEnumerable<DdayEntry>? seed = null) => new(null, seed);
 
@@ -106,14 +112,25 @@ internal sealed class DdayStore
     void Change(Action<List<DdayEntry>> change)
     {
         if (Error != null) throw new InvalidOperationException("dday-store-unavailable");
-        var next = items.Select(Clone).ToList();
-        change(next);
-        Save(next);
-        items = next;
+        if(path==null) {
+            var memory=items.Select(Clone).ToList();
+            change(memory);
+            items=memory;
+            return;
+        }
+        var key=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())));
+        using var mutex=new Mutex(false,@"Global\Orbit.Windows.Dday."+key);
+        try {if(!mutex.WaitOne(TimeSpan.FromSeconds(3)))throw new IOException("dday-store-busy");}
+        catch(AbandonedMutexException) { /* Read the last atomically committed document. */ }
+        try {
+            var next=ReadLatest(path);
+            change(next);
+            Save(next);
+            items=next;
+        } finally {mutex.ReleaseMutex();}
     }
-    void Load()
+    static List<DdayEntry> ReadLatest(string path)
     {
-        if (path == null || !File.Exists(path)) return;
         try
         {
             var document = JsonSerializer.Deserialize<DdayDocument>(File.ReadAllText(path), JsonOptions);
@@ -126,9 +143,10 @@ internal sealed class DdayStore
                 if (!DateTimeOffset.TryParse(item.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _)
                     || !DateTimeOffset.TryParse(item.UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _)) throw new InvalidDataException();
             }
-            items = document.Items.Select(Clone).ToList();
+            return document.Items;
         }
-        catch { Error = LoadMessage; items = []; }
+        catch(FileNotFoundException) {return [];}
+        catch(DirectoryNotFoundException) {return [];}
     }
     void Save(List<DdayEntry> next)
     {

@@ -152,7 +152,7 @@ import WebKit
     await refreshGoogle()
   }
   func refreshGoogle() async {
-    guard google.connected, !googleBusy, taskBusy.isEmpty else {
+    guard google.connected, !google.authorizing, !googleBusy, taskBusy.isEmpty else {
       publish()
       return
     }
@@ -288,7 +288,7 @@ import WebKit
       guard let id = body["id"] as? String, let entry = tasks.first(where: { $0.id == id }),
         let value = body["value"] as? Bool
       else { throw OrbitError(message: "할 일 목록을 새로고침하세요.") }
-      guard !googleBusy, !taskBusy.contains(id) else {
+      guard !googleBusy, !google.authorizing, !taskBusy.contains(id) else {
         throw OrbitError(message: "동기화 중입니다. 잠시 후 다시 시도하세요.")
       }
       taskBusy.insert(id)
@@ -327,15 +327,19 @@ import WebKit
     case "chooseVault": try chooseFolder(key: "vault")
     case "importGoogle": try importGoogle()
     case "connectGoogle":
-      guard !googleBusy else { throw OrbitError(message: "Google 동기화가 끝난 후 다시 연결하세요.") }
+      guard !googleBusy, taskBusy.isEmpty else { throw OrbitError(message: "Google 동기화가 끝난 후 다시 연결하세요.") }
       let operation = Task { try await google.connect() }
       await Task.yield()
       publish()
       try await operation.value
       googleGeneration += 1
+      events.removeAll()
+      tasks.removeAll()
+      googleStatuses.removeAll()
+      publish()
       await refreshGoogle()
       return "Google 계정을 연결했습니다."
-    case "cancelGoogle": google.oauth.cancel()
+    case "cancelGoogle": google.cancelLogin()
     case "disconnectGoogle":
       googleGeneration += 1
       try google.disconnect()

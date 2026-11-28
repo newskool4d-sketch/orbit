@@ -56,8 +56,17 @@ internal static class DdaySelfTests
             check(Rejects(() => failureStore.Add("fixture","2030-01-01",false)) && failureStore.Snapshot().ToJsonString()==before, "dday-failed-save-rollback");
             check(Directory.GetFiles(root,"*.tmp").Length==0, "dday-failed-save-temp-cleanup");
             Directory.Delete(path);
+            File.WriteAllText(path,valid);
             failureStore.Add("fixture","2030-01-01",false);
             check(new DdayStore(path).Snapshot().Count==2, "dday-retry-after-save-failure");
+            var first=new DdayStore(path);
+            var second=new DdayStore(path);
+            System.Threading.Tasks.Parallel.Invoke(
+                ()=>first.Add("first writer","2030-01-01",false),
+                ()=>second.Add("second writer","2030-01-02",false));
+            var combined=new DdayStore(path).Snapshot();
+            check(combined.Count==4 && combined.Any(x=>x!["title"]!.ToString()=="first writer") &&
+                combined.Any(x=>x!["title"]!.ToString()=="second writer"),"dday-concurrent-stores-retain-both-adds");
         }
         finally
         {

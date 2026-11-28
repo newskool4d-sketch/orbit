@@ -74,7 +74,7 @@ function render(){
  const done=state.tasks.filter(t=>t.completed).length,total=state.tasks.length;
  $('#summary').textContent=status('tasks').state==='connected'?`오늘 일정 ${todayEvents.length}개, 남은 할 일 ${total-done}개. 차근차근 시작해볼까요?`:`최근 파일 ${state.files.length}개와 AI 작업 ${state.agents.length}개가 모였어요.`;
  $('#progress-count').textContent=state.settings.googleConnected?(total?`${done}/${total}`:'0'):'—';$('#progress-ring').style.strokeDashoffset=String(113.1*(1-(total?done/total:0)));$('.progress').setAttribute('aria-label',state.settings.googleConnected?`할 일 ${total}개 중 ${done}개 완료`:'Google Tasks 미연결');
- $('#calendar-count').textContent=state.events.length;$('#agent-count').textContent=state.agents.length;renderToday(todayEvents);renderDdays();renderCalendar();renderFiles();renderAgents();renderSettings();renderDdayManager();scheduleDdayMidnight();
+ $('#agent-count').textContent=state.agents.length;renderToday(todayEvents);renderDdays();renderCalendar();renderFiles();renderAgents();renderSettings();renderDdayManager();scheduleDdayMidnight();
  $('#connections').innerHTML=['calendar','drive','obsidian','codex','claude'].map(s=>`<button class="${esc(status(s).state)}" data-action="settings" data-connection="${s}" title="${esc(status(s).message)}"><i class="dot"></i>${s==='calendar'?'Google':s==='claude'?'Claude':labels[s]}</button>`).join('');
  restoreFocus(bookmark);
 }
@@ -171,8 +171,11 @@ function renderToday(todayEvents){
 }
 function renderCalendar(){
  const list=$('#calendar-list');
- if(!state.settings.googleConnected){list.innerHTML=empty('Google 계정을 연결하면 앞으로 7일의 일정을 날짜별로 볼 수 있습니다.',true);return}
- const events=[...state.events].sort((a,b)=>a.start-b.start),now=Date.now()/1000;
+ if(!state.settings.googleConnected){$('#calendar-count').textContent=0;list.innerHTML=empty('Google 계정을 연결하면 앞으로 7일의 일정을 날짜별로 볼 수 있습니다.',true);return}
+ const today=new Date();today.setHours(0,0,0,0);
+ const until=new Date(today);until.setDate(until.getDate()+7);
+ const events=state.events.filter(e=>e.end>today.getTime()/1000&&e.start<until.getTime()/1000).sort((a,b)=>a.start-b.start),now=Date.now()/1000;
+ $('#calendar-count').textContent=events.length;
  if(!events.length){list.innerHTML=warning('calendar')+empty(status('calendar').state==='error'?'일정을 불러오지 못했습니다. 연결 상태를 확인하세요.':'앞으로 7일간 표시할 일정이 없습니다.');return}
  const groups=[];
  for(const event of events){const stamp=calendarGroupStamp(event),key=dayKey(new Date(stamp*1000));let group=groups.find(item=>item.key===key);if(!group){group={key,stamp,events:[]};groups.push(group)}group.events.push(event)}

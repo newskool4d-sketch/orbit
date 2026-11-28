@@ -87,6 +87,7 @@ internal sealed class OrbitWindow : Window
     readonly string? qaPhase;
     int showRequests;
     readonly HashSet<string> pending=new();
+    readonly RefreshQueue refreshQueue=new();
     LocalSnapshot local=new();
     bool ready,pinned,modal,refreshing,quitting;
     DateTime lastLocal=DateTime.MinValue;
@@ -147,6 +148,7 @@ internal sealed class OrbitWindow : Window
                 if(!pending.Add(request))return;
                 try {await Dispatch(message);Reply(request,null);}
                 catch(OperationCanceledException){Reply(request,"작업이 취소되었습니다.");}
+                catch(CredentialCleanupException error){Reply(request,error.Message);}
                 catch {Reply(request,"요청을 완료하지 못했습니다. 연결 상태와 선택 항목을 확인하세요.");}
                 finally{pending.Remove(request);}
             };
@@ -228,9 +230,10 @@ internal sealed class OrbitWindow : Window
             ["settings"]=new JsonObject{["textSize"]=settings.TextSize,["drive"]=Leaf(settings.Drive),["vault"]=Leaf(settings.Vault),["codex"]=Leaf(settings.Codex),["claude"]=Leaf(settings.Claude),["googleConnected"]=google.Connected,["googleConfigured"]=google.Configured,["googleAuthorizing"]=google.Authorizing}});
     }
     static string Leaf(string path)=>string.IsNullOrWhiteSpace(path)?"":Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
-    async Task Refresh(bool force)
+    Task Refresh(bool force)=>smoke?Task.CompletedTask:refreshQueue.Run(force,RefreshOnce);
+    async Task RefreshOnce(bool force)
     {
-        if(refreshing||smoke)return;refreshing=true;Publish();
+        refreshing=true;Publish();
         try {
             if(force||DateTime.UtcNow-lastLocal>TimeSpan.FromSeconds(120)) {
                 var captured=JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(settings))!;
@@ -298,7 +301,7 @@ internal sealed class OrbitWindow : Window
                 finally{modal=false;Publish();}break;
             case "connectGoogle":await google.Connect(Publish);await Refresh(true);break;
             case "cancelGoogle":google.Cancel();break;
-            case "disconnectGoogle":await google.Disconnect();Publish();break;
+            case "disconnectGoogle":try {await google.Disconnect();} finally {Publish();}break;
             case "completeTask":await google.Complete(Id(),Value(),Publish);break;
             case "addDday":ddays.Add(message.GetProperty("title").GetString()!,message.GetProperty("targetDate").GetString()!,message.GetProperty("pinned").GetBoolean());Publish();break;
             case "updateDday":ddays.Update(Id(),message.GetProperty("title").GetString()!,message.GetProperty("targetDate").GetString()!,message.GetProperty("pinned").GetBoolean());Publish();break;

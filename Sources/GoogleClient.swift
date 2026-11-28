@@ -21,7 +21,7 @@ struct GoogleReauthRequired: LocalizedError {
   var transport: HTTPTransport
   var configured: Bool { config != nil }
   var connected: Bool { tokens != nil }
-  var authorizing: Bool { oauth.active }
+  private(set) var authorizing = false
   init(loadKeychain: Bool = true, transport: HTTPTransport? = nil) {
     self.transport =
       transport ?? { request in
@@ -51,9 +51,12 @@ struct GoogleReauthRequired: LocalizedError {
     loadError = ""
   }
   func connect() async throws {
+    guard !authorizing else { throw OrbitError(message: "이미 Google 로그인 중입니다.") }
     guard let config = config else {
       throw OrbitError(message: "먼저 Google 데스크톱 OAuth JSON을 가져오세요.")
     }
+    authorizing = true
+    defer { authorizing = false }
     let generation = credentialGeneration
     let auth = try await oauth.authorize(config: config)
     let response = try await exchange(
@@ -65,10 +68,14 @@ struct GoogleReauthRequired: LocalizedError {
       throw OrbitError(message: "Google 연결 요청이 취소되었습니다.")
     }
     try saveTokens(response, fresh: true)
+    credentialGeneration += 1
   }
-  func disconnect() throws {
+  func cancelLogin() {
     credentialGeneration += 1
     oauth.cancel()
+  }
+  func disconnect() throws {
+    cancelLogin()
     try KeychainStore.remove("google-tokens")
     tokens = nil
     needsReconnect = false

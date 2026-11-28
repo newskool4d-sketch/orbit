@@ -32,6 +32,16 @@ internal static class SettingsRegressionTests
             loaded.Change(next=>{next.Theme="cobalt";next.TextSize="xlarge";next.Drive=root;},root);
             var restored=Settings.Load(root,false);
             check(loaded.Theme=="cobalt"&&restored.Theme=="cobalt"&&restored.TextSize=="xlarge"&&restored.Drive==root,"settings-retry-commits-and-reloads");
+            Settings fallback;
+            using(var held=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.None)) {
+                fallback=Settings.Load(root,false);
+                bool rejected=false;
+                try {fallback.Change(next=>next.TextSize="large",root);}catch(IOException){rejected=true;}
+                check(rejected,"settings-blocks-write-while-existing-file-unreadable");
+            }
+            fallback.Change(next=>next.TextSize="large",root);
+            restored=Settings.Load(root,false);
+            check(restored.Theme=="cobalt" && restored.Drive==root && restored.TextSize=="large","settings-reloads-after-startup-lock-before-edit");
         } finally {
             foreach(var file in Directory.GetFiles(root))File.Delete(file);
             Directory.Delete(root);

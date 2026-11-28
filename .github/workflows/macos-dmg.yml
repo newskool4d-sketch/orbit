@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   package:
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 20
     permissions:
       contents: write
@@ -58,8 +58,7 @@ jobs:
           info = json.loads((root / (os.environ['PACKAGE_ID'] + '.verification.json')).read_text())
           notes = f'''Orbit macOS {info['version']} 시험 배포판입니다.
 
-          선택 여부가 생략되거나 false인 Google 캘린더를 제외하는 수정과 회귀 검사를 반영했습니다.
-          기준 커밋: `{info['baseCommit']}`. 이번 수정 커밋 `84dedb8`을 포함합니다.
+          빌드와 검증에 사용한 커밋은 `{info['baseCommit']}`입니다.
 
           DMG에서 Orbit.app을 Applications로 옮겨 사용하세요. Apple Silicon Mac·macOS 14.0 이상이 필요합니다.
           앱은 임시(ad-hoc) 서명이며 Apple 공증은 받지 않았습니다. 처음 실행이 차단되면 시스템 설정 → 개인정보 보호 및 보안에서 확인하세요.

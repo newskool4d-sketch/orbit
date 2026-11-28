@@ -51,7 +51,7 @@ internal sealed class Google : IDisposable
     public void Cancel()=>auth?.Cancel();
     public async Task Disconnect() {
         Cancel();await gate.WaitAsync();
-        try{var values=secrets.Values();foreach(var key in new[]{"access","refresh","expiry"})values.Remove(key);secrets.Replace(values);Clear();}
+        try{var values=secrets.Values();foreach(var key in new[]{"access","refresh","expiry"})values.Remove(key);secrets.Replace(values);Clear();secrets.RetryCleanup();}
         finally{gate.Release();}
     }
     public async Task Connect(Action changed) {
@@ -153,6 +153,7 @@ internal sealed class Google : IDisposable
         if(Authorizing)return;
         await gate.WaitAsync();
         try {
+            secrets.RetryCleanup();
             if(!Connected){Clear();return;}
             try {await RefreshCalendar();CalendarUpdated=DateTimeOffset.UtcNow.ToUnixTimeSeconds();CalendarError=null;}
             catch(GoogleReauthRequiredException){CalendarError=ReauthError;}
@@ -162,7 +163,8 @@ internal sealed class Google : IDisposable
             catch(GoogleReauthRequiredException){TasksError=ReauthError;}
             catch {TasksError=SyncError;}
             finally {changed?.Invoke();}
-        }catch{CalendarError=TasksError=SyncError;}finally{gate.Release();}
+        }catch(CredentialCleanupException error){CalendarError=TasksError=error.Message;}
+        catch{CalendarError=TasksError=SyncError;}finally{gate.Release();}
     }
     async Task RefreshCalendar()
     {

@@ -169,6 +169,51 @@ final class DdayStore {
     KeychainStore.values = [:]
   }
 
+  func testAccountSwitch() async throws {
+    try seed()
+    KeychainStore.values["google-tokens"] = try JSONEncoder().encode(
+      OAuthTokens(access: "old", refresh: "old-refresh", expires: 0))
+    var delayed: CheckedContinuation<Void, Never>?
+    let client = GoogleClient(transport: { request in
+      let fields = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+      if fields.contains("grant_type=refresh_token") {
+        await withCheckedContinuation { delayed = $0 }
+        return try self.response(request, ["access_token": "old-refreshed"])
+      }
+      return try self.response(request, ["access_token": "new", "refresh_token": "new-refresh"])
+    })
+    let oldRequest = Task { try await client.request(path: "/tasks/v1/users/@me/lists") }
+    while delayed == nil { await Task.yield() }
+    try await client.connect()
+    delayed?.resume()
+    let stale = await oldRequest.result
+    if case .success = stale { failures.append("late old-account grant accepted") }
+    let saved = try JSONDecoder().decode(OAuthTokens.self, from: KeychainStore.values["google-tokens"]!)
+    check("late refresh preserves new account token pair", saved.access == "new" && saved.refresh == "new-refresh")
+
+    try seed()
+    let app = OrbitApp()
+    let bridge = Bridge(app: app)
+    bridge.events = [.init(id: "old", title: "old", start: 1, end: 2, allDay: false, url: "", meetingURL: "", calendar: "old")]
+    bridge.tasks = [.init(id: "old", taskID: "old", listID: "old", title: "old", list: "old", due: "", completed: false)]
+    bridge.googleStatuses = [.init(source: "calendar", state: "connected", message: "old", updated: 100)]
+    var clearedBeforeFetch = false
+    bridge.google.transport = { [unowned bridge] request in
+      if request.url?.host == "oauth2.googleapis.com" {
+        return try self.response(request, ["access_token": "new", "refresh_token": "new-refresh"])
+      }
+      if request.url?.path.contains("calendarList") == true {
+        clearedBeforeFetch = bridge.events.isEmpty && bridge.tasks.isEmpty && bridge.googleStatuses.isEmpty
+      }
+      return try self.response(request, [:], status: 503)
+    }
+    _ = try await bridge.perform("connectGoogle", body: [:])
+    check("switch clears previous snapshot before first new-account fetch", clearedBeforeFetch)
+    check("failed new-account sync never restores previous data", bridge.events.isEmpty && bridge.tasks.isEmpty &&
+      bridge.googleStatuses.count == 2 && bridge.googleStatuses.allSatisfy { $0.state == "error" && $0.updated == 0 })
+    KeychainStore.values = [:]
+  }
+
   func waitForReply(_ bridge: Bridge, count: Int) async -> Bool {
     for _ in 0..<80 {
       try? await Task.sleep(nanoseconds: 50_000_000)
@@ -233,6 +278,7 @@ final class DdayStore {
 
   func run() async {
     do { try await testAuth() } catch { failures.append("OAuth fixture execution") }
+    do { try await testAccountSwitch() } catch { failures.append("account switch fixture execution") }
     await testBridge()
     print("Orbit auth/bridge tests: \(passed) passed, \(failures.count) failed")
     for failure in failures { print("FAIL: \(failure)") }

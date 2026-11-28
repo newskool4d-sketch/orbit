@@ -56,6 +56,21 @@ function item(id, extra = {}) {
     createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...extra };
 }
 
+test('stale calendar snapshot shows only events overlapping the current seven local days', () => {
+  const f = fixture(), now = new Date();
+  const at = (days, hour = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour).getTime() / 1000;
+  const event = (id, start, end) => ({id, title:id, start, end, allDay:false});
+  f.snapshot({settings:{googleConnected:true},statuses:[{source:'calendar',state:'error',message:'fixture-error'}],
+    events:[event('ended-yesterday',at(-1,9),at(-1,10)),event('ended-at-midnight',at(-1),at(0)),
+      event('spans-today',at(-1,23),at(0,1)),event('later-this-week',at(6,12),at(6,13)),
+      event('next-week',at(7),at(7,1))]});
+  const markup = f.get('#calendar-list').innerHTML;
+  assert.match(markup,/오늘/);assert.match(markup,/spans-today/);assert.match(markup,/later-this-week/);
+  assert.doesNotMatch(markup,/ended-yesterday|ended-at-midnight|next-week/);
+  assert.match(markup,/fixture-error/);
+  assert.equal(String(f.get('#calendar-count').textContent),'2');
+});
+
 const localStatuses = (state = 'connected') => ['drive','obsidian','codex','claude'].map(source => ({source,state,message:'fixture'}));
 test('local tabs distinguish initial reading, connected empty, and connection required', () => {
   const f=fixture();

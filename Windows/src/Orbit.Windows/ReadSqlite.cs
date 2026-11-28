@@ -67,27 +67,38 @@ internal static class SqliteProbe
         GetProcessIoCounters(Process.GetCurrentProcess().Handle,out var before);
         bool ok=false;int rows=0;
         try{using var db=new ReadSqlite(path);rows=int.Parse(db.Query("SELECT count(*) AS n FROM fixture")[0]["n"]);ok=rows==1;}catch{}
+        // The application opens provider stores in a reader process which has never mapped them for writing.
+        var snapshot=new LocalSnapshot();
+        CodexProvider.Read(Path.GetDirectoryName(path)!,snapshot);snapshot.SortByRecency();
+        bool recencyOrder=snapshot.Agents.Count==2 && snapshot.Agents[0]["title"]!.ToString()=="first" && snapshot.Agents[0]["updated"]!.GetValue<long>()==300;
         GetProcessIoCounters(Process.GetCurrentProcess().Handle,out var after);
-        Console.WriteLine(JsonSerializer.Serialize(new{ok,rows,writeOperations=after.WriteOperations-before.WriteOperations,writeBytes=after.WriteBytes-before.WriteBytes,version=ReadSqlite.Version}));
+        Console.WriteLine(JsonSerializer.Serialize(new{ok,rows,recencyOrder,writeOperations=after.WriteOperations-before.WriteOperations,writeBytes=after.WriteBytes-before.WriteBytes,version=ReadSqlite.Version}));
         return 0;
     }
     static string Hash(string path) { using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)); }
     public static async Task<int> Run()
     {
         string root=Path.Combine(Path.GetTempPath(),"Orbit-sqlite-fixture-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
-        string dbPath=Path.Combine(root,"fixture.sqlite");IntPtr writer=IntPtr.Zero;
+        string dbPath=Path.Combine(root,"state_5.sqlite");IntPtr writer=IntPtr.Zero;
         try
         {
             if(ReadSqlite.Native.sqlite3_open_v2(dbPath,out writer,2|4,IntPtr.Zero)!=0)throw new IOException();
             if(sqlite3_exec(writer,"PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE fixture(id INTEGER); INSERT INTO fixture VALUES(1);",IntPtr.Zero,IntPtr.Zero,IntPtr.Zero)!=0)throw new IOException();
+            const string threads="""
+                CREATE TABLE threads(id TEXT,name TEXT,title TEXT,cwd TEXT,updated_at INTEGER,recency_at INTEGER,archived INTEGER,source TEXT,thread_source TEXT,agent_path TEXT);
+                INSERT INTO threads VALUES('00000000-0000-0000-0000-000000000001','first','','',100,300,0,'cli',NULL,NULL),
+                                          ('00000000-0000-0000-0000-000000000002','second','','',200,200,0,'cli',NULL,NULL);
+                """;
+            if(sqlite3_exec(writer,threads,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero)!=0)throw new IOException();
             var before=Directory.GetFiles(root).ToDictionary(p=>p,Hash);
             var start=new ProcessStartInfo(Environment.ProcessPath!){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
             start.ArgumentList.Add("--sqlite-reader");start.ArgumentList.Add(dbPath);
             using var child=Process.Start(start)!;var output=await child.StandardOutput.ReadToEndAsync();await child.WaitForExitAsync();
             using var doc=JsonDocument.Parse(output);var data=doc.RootElement;
+            bool recencyOrder=data.GetProperty("recencyOrder").GetBoolean();
             bool unchanged=Directory.GetFiles(root).Length==before.Count&&before.All(pair=>Hash(pair.Key)==pair.Value);
-            bool pass=data.GetProperty("ok").GetBoolean()&&data.GetProperty("writeOperations").GetUInt64()==0&&data.GetProperty("writeBytes").GetUInt64()==0&&unchanged;
-            Console.WriteLine(JsonSerializer.Serialize(new{test="sqlite-wal-readonly",pass,unchanged,reader=data}));
+            bool pass=data.GetProperty("ok").GetBoolean()&&data.GetProperty("writeOperations").GetUInt64()==0&&data.GetProperty("writeBytes").GetUInt64()==0&&unchanged&&recencyOrder;
+            Console.WriteLine(JsonSerializer.Serialize(new{test="sqlite-wal-readonly",pass,unchanged,recencyOrder,reader=data}));
             return pass?0:1;
         }
         catch(Exception error) {Console.WriteLine(JsonSerializer.Serialize(new {test="sqlite-wal-readonly",pass=false,errorType=error.GetType().Name,errorCode=error.HResult}));return 1;}

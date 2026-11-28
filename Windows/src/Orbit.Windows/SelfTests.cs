@@ -16,7 +16,9 @@ internal sealed class MemorySecrets : ISecrets
     public int FailAt=-1;int writes;
     public string? Read(string key)=>Data.GetValueOrDefault(key);
     public void Write(string key,string value){if(++writes==FailAt)throw new IOException("fixture");Credentials.Encode(value);Data[key]=value;}
-    public void Delete(string key)=>Data.Remove(key);
+    public string? FailDelete;
+    public void Delete(string key){if(key==FailDelete)throw new IOException("fixture");Data.Remove(key);}
+    public IEnumerable<string> ListKeys()=>Data.Keys.ToArray();
 }
 internal sealed class FakeHttp : HttpMessageHandler
 {
@@ -78,6 +80,19 @@ internal static class SelfTests
             session.Replace(new(){{"clientId","old"}});memory.FailAt=4;
             try{session.Replace(new(){{"clientId","new"},{"clientSecret","new"}});}catch(IOException){}
             Check(session.Get("clientId")=="old","credential-atomic-failure");
+            var retiring=new MemorySecrets();
+            new SecretSession(retiring).Replace(new(){{"clientId","fixture"},{"refresh","fixture"}});
+            retiring.FailDelete=retiring.Read("active")+"/refresh";
+            using(var first=new Google(retiring,new FakeHttp())) {
+                bool warned=false;
+                try {await first.Disconnect();} catch(IOException){warned=true;}
+                Check(warned && !first.Connected && retiring.Data.ContainsKey(retiring.FailDelete),"disconnect-reports-incomplete-secret-removal");
+            }
+            var orphan=retiring.FailDelete;retiring.FailDelete=null;
+            using(var restarted=new Google(retiring,new FakeHttp())) {
+                await restarted.Refresh();
+                Check(!retiring.Data.ContainsKey(orphan) && !restarted.Connected && restarted.Configured,"disconnect-retries-cleanup-after-restart");
+            }
             var store=new MemorySecrets();new SecretSession(store).Replace(new(){{"clientId","fixture"},{"clientSecret","fixture"},{"refresh","fixture"},{"access","fixture"},{"expiry",DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds().ToString()}});
             var fake=new FakeHttp();using var google=new Google(store,fake);await google.Refresh();
             Check(google.Tasks.Count==1&&google.Error==null,"google-read-fixture");
@@ -99,6 +114,20 @@ internal static class SelfTests
             Check(!PathPolicy.Https("file:///fixture")&&!PathPolicy.Https("https://user:pass@example.com"),"external-link-policy");
 
             DdaySelfTests.Run(Check);
+            var queue=new RefreshQueue();
+            var unblock=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var scanned=new List<(string Root,bool Forced)>();
+            var currentRoot="first";
+            async Task Scan(bool force) {
+                scanned.Add((currentRoot,force));
+                if(scanned.Count==1)await unblock.Task;
+            }
+            var initialScan=queue.Run(false,Scan);
+            currentRoot="second";var folderChange=queue.Run(true,Scan);
+            currentRoot="third";var latestChange=queue.Run(true,Scan);
+            unblock.SetResult();
+            await Task.WhenAll(initialScan,folderChange,latestChange);
+            Check(scanned.SequenceEqual(new[]{("first",false),("third",true)}),"folder-change-runs-coalesced-forced-scan-of-latest-root");
             SettingsRegressionTests.Run(Check);
             ClaudeFailureRegressionTests();
             LocalProviderRegressionTests();
@@ -149,6 +178,12 @@ Console.WriteLine($"RESULT passed={count} failed=0");return 0;
             File.WriteAllText(blocked,"{\"type\":\"user\",\"message\":{\"content\":\"recovered\"}}");
             var recovered=new LocalSnapshot();LocalProviders.Claude(root,recovered);
             Check(recovered.Agents.Count==2&&!recovered.Statuses[0]["limited"]!.GetValue<bool>(),"claude-partial-status-clears-after-recovery");
+            File.Delete(blocked);
+            for(int i=0;i<24;i++)
+                File.WriteAllText(Path.Combine(project,$"side-{i}.jsonl"),"{\"isSidechain\":true}");
+            var eligible=new LocalSnapshot();LocalProviders.Claude(root,eligible);
+            Check(eligible.Agents.Count==1 && eligible.Agents[0]["title"]!.ToString()=="fixture" &&
+                !eligible.Statuses[0]["limited"]!.GetValue<bool>(),"claude-fills-visible-list-past-24-newer-sidechains");
         } finally {
             foreach(var file in Directory.GetFiles(project))File.Delete(file);
             Directory.Delete(project);Directory.Delete(root);
