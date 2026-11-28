@@ -114,6 +114,7 @@ internal static class SelfTests
             Check(!PathPolicy.Https("file:///fixture")&&!PathPolicy.Https("https://user:pass@example.com"),"external-link-policy");
 
             DdaySelfTests.Run(Check);
+            UpdateTests.Run(Check);
             var queue=new RefreshQueue();
             var unblock=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var scanned=new List<(string Root,bool Forced)>();

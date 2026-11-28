@@ -72,6 +72,24 @@ test('stale calendar snapshot shows only events overlapping the current seven lo
 });
 
 const localStatuses = (state = 'connected') => ['drive','obsidian','codex','claude'].map(source => ({source,state,message:'fixture'}));
+test('updates reflect the native release, preparation state, and preference', async () => {
+  const f=fixture();
+  assert.equal(f.get('#update-section').hidden,true);
+  const update={version:'windows-2026.11.28-2',enabled:true,busy:true,message:'검증 중',ready:null};
+  f.snapshot({update});
+  assert.equal(f.get('#check-update').disabled,true);
+  assert.equal(f.get('#restart-update').hidden,true);
+  f.snapshot({update:{...update,busy:false,ready:'windows-2026.12.01'}});
+  assert.equal(f.get('#restart-update').hidden,false);
+  assert.match(f.get('#update-status').textContent,/windows-2026.12.01/);
+  const offered=f.get('#auto-update').onchange({target:{checked:false}});
+  const last=f.calls.at(-1);
+  assert.equal(last.action,'autoUpdate');assert.equal(last.value,false);
+  f.context.window.orbit.receive({kind:'reply',request:last.request});
+  await offered;
+  f.get('#restart-update').onclick();
+  assert.equal(f.calls.at(-1).action,'restartUpdate');
+});
 test('local tabs distinguish initial reading, connected empty, and connection required', () => {
   const f=fixture();
   f.snapshot({refreshing:true});

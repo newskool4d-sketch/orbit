@@ -14,6 +14,7 @@ enum SelfTests {
         return false
       } catch { return true }
     }
+    UpdateSelfTests.feed(check)
     let ddayRoot = FileManager.default.temporaryDirectory
       .appendingPathComponent("Orbit-dday-fixture-" + UUID().uuidString, isDirectory: true)
     let ddayURL = ddayRoot.appendingPathComponent("ddays.json")

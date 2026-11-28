@@ -11,6 +11,14 @@
 
 Windows 빌드: PowerShell에서 ./Windows/scripts/build.ps1, 검증: ./Windows/scripts/test.ps1 -NativeUi. .NET SDK 10.0.400과 WebView2 Runtime이 필요합니다. 실행 패키지는 ./Windows/scripts/package.ps1로 생성합니다. ZIP·실행 바이너리·OAuth JSON·로컬 설정은 소스 커밋에 포함하지 않습니다.
 
+## 자동 업데이트
+
+Windows와 macOS 모두 2026.11.28-2 시험판부터 앱이 시작할 때와 실행 중 6시간마다 공개 GitHub 릴리스를 확인합니다. 기존 사용자는 이 버전을 한 번 수동 설치한 뒤 평소 사용하던 바로가기나 앱을 계속 열면 됩니다. Mac에서는 먼저 Orbit.app을 응용 프로그램 폴더로 옮기세요.
+
+설정의 **앱 업데이트**에서 자동 다운로드를 끄거나 **지금 확인**을 누를 수 있습니다. 다운로드가 끝나면 다음 실행에 새 버전을 적용합니다. **업데이트 후 재시작**을 누르면 바로 적용됩니다. 운영체제별 시험판을 포함하며 GitHub 자산의 SHA-256과 패키지 안의 릴리스 태그를 확인합니다.
+
+설치본은 버전별로 보관합니다. 새 버전이 첫 화면을 열지 못하면 기존 바로가기에서 다시 실행할 때 직전 정상 버전을 선택합니다. Windows 캐시는 `%LOCALAPPDATA%\Orbit\Updates`, macOS 캐시는 `~/Library/Application Support/Orbit/Updates`입니다. 최초 설치 폴더와 바로가기를 보관하세요.
+
 ## macOS 안내
 
 macOS 메뉴 막대에서 일정·할 일·최근 파일·Codex·Claude Code 작업을 확인하는 개인용 앱입니다. 승인된 Moss/Pearl/Midnight 디자인을 실제 AppKit 팝오버로 구현했습니다.

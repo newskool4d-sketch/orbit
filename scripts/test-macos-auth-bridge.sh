@@ -17,7 +17,7 @@ PLIST
 cp "$ORBIT_ROOT"/Resources/* "$ORBIT_TEST_APP/Contents/Resources/"
 xcrun swiftc -swift-version 5 -parse-as-library -module-cache-path "$ORBIT_FIXTURE/ModuleCache" \
   "$ORBIT_ROOT/Sources/Models.swift" "$ORBIT_ROOT/Sources/GoogleClient.swift" \
-  "$ORBIT_ROOT/Sources/LocalProviders.swift" "$ORBIT_ROOT/Sources/Bridge.swift" \
+  "$ORBIT_ROOT/Sources/LocalProviders.swift" "$ORBIT_ROOT/Sources/MacUpdater.swift" "$ORBIT_ROOT/Sources/Bridge.swift" \
   "$ORBIT_ROOT/tests/MacOSAuthBridgeTests.swift" \
   -o "$ORBIT_TEST_APP/Contents/MacOS/OrbitTests" \
   -framework AppKit -framework WebKit -framework ServiceManagement -lsqlite3

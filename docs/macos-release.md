@@ -9,3 +9,5 @@ GitHub Actions의 **macOS DMG preview**는 수동 실행만 지원합니다. 공
 사용하지 않은 `macos-YYYY.MM.DD` 태그를 입력해 실행합니다. 시험과 패키지 검증이 모두 통과하면 GitHub 초안 prerelease에 DMG·체크섬·검증 JSON을 업로드합니다. 초안 자산의 해시·버전·소스 커밋을 확인한 뒤 공개하고 다시 다운로드해 SHA-256을 검증합니다. 기존 태그나 릴리스 자산은 덮어쓰지 않습니다.
 
 앱은 기존 방식의 ad-hoc 서명이며 Apple 공증이 없습니다. 패키징은 GUI 화면 또는 실제 Google 계정 시험을 수행하지 않으며 사용자 Mac에 설치하지 않습니다. CLI 자체 시험의 실제 macOS 실행과 GUI 검증 여부를 구분해 보고합니다.
+
+자동 업데이트 지원 DMG에는 `releaseTag`가 들어갑니다. 로컬 패키징에서는 `RELEASE_TAG=macos-YYYY.MM.DD-N bash scripts/package-macos.sh`로 게시할 태그를 전달하세요. 패키지 검사는 격리 폴더에 DMG를 적용해 해시·서명·태그와 새 실행 파일을 확인합니다. 공개 후 CI의 수동 실행에 해당 태그를 입력하면 실제 GitHub 릴리스에서 다운로드하는 경로도 검증할 수 있습니다.

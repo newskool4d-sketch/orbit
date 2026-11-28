@@ -7,6 +7,7 @@ internal sealed class Settings
     public int SchemaVersion {get;set;}=1;
     public string Theme {get;set;}="moss";
     public string TextSize {get;set;}="normal";
+    public bool AutoDownloadUpdates {get;set;}=true;
     public string Drive {get;set;}="";
     public string Vault {get;set;}="";
     public string Codex {get;set;}=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
@@ -40,6 +41,6 @@ internal sealed class Settings
         if(dataRoot==null)RootDiscovery.Fill(next);
         change(next);
         next.Save(dataRoot);
-        Theme=next.Theme;TextSize=next.TextSize;Drive=next.Drive;Vault=next.Vault;Codex=next.Codex;Claude=next.Claude;
+        Theme=next.Theme;TextSize=next.TextSize;Drive=next.Drive;Vault=next.Vault;Codex=next.Codex;Claude=next.Claude;AutoDownloadUpdates=next.AutoDownloadUpdates;
     }
 }

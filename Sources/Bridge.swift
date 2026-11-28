@@ -9,6 +9,8 @@ import WebKit
   let prefs = Preferences()
   let google = GoogleClient()
   let ddays = DdayStore()
+  let updater = MacUpdater()
+  private var updateTimer: Timer?
   var local = LocalSnapshot()
   var events = [CalendarEntry]()
   var tasks = [TaskEntry]()
@@ -89,6 +91,8 @@ import WebKit
       "tasks": jsonObject(tasks), "ddays": jsonObject(ddays.items),
       "ddayError": ddays.loadError, "statuses": jsonObject(statuses), "theme": prefs.theme,
       "pinned": app.pinned, "refreshing": localBusy || googleBusy,
+      "update": ["version": updater.current ?? "", "enabled": updater.enabled, "busy": updater.busy,
+                 "message": updater.message, "ready": updater.ready ?? ""] as [String: Any],
       "capabilities": ["dday": true, "launchAtLogin": true],
       "settings": [
         "textSize": prefs.textSize, "drive": prefs.drive, "vault": prefs.vault,
@@ -215,7 +219,25 @@ import WebKit
     case "ready":
       // The trusted page can request readiness before the navigation delegate's didFinish.
       ready = true
+      if updater.current != nil, updateTimer == nil {
+        updater.markHealthy()
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 6*3600, repeats: true) { [weak self] _ in
+          Task { @MainActor [weak self] in
+            guard let self, self.updater.enabled else { return }
+            await self.updater.check(changed: self.publish)
+          }
+        }
+        if updater.enabled { Task { await updater.check(changed: publish) } }
+      }
       publish()
+    case "checkUpdate": Task { await updater.check(changed: publish) }
+    case "autoUpdate":
+      guard let value = body["value"] as? Bool else { throw OrbitError(message: "설정 값을 확인하세요.") }
+      updater.enabled = value
+      if value { Task { await updater.check(changed: publish) } }
+    case "restartUpdate":
+      guard !google.authorizing, taskBusy.isEmpty, updater.startNewer() else { throw OrbitError(message: "준비된 업데이트를 열 수 없습니다.") }
+      app.quit()
     case "refresh": await refresh(forceFiles: true)
     case "theme":
       guard let value = body["value"] as? String, ["moss", "pearl", "cobalt"].contains(value) else {

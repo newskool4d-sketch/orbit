@@ -1,5 +1,7 @@
 # Orbit Windows 시험판
 
+2026.11.28-2부터 자동 업데이트를 지원합니다. 최초 ZIP을 전용 폴더에 풀고 평소 사용하던 EXE 또는 바로가기로 실행하세요. 앱은 시작할 때와 이후 6시간마다 새 Windows 시험판을 검색합니다. 검증한 파일은 사용자 프로필에 내려받고 다음 실행 때 적용합니다. 설정 → 앱 업데이트에서 지금 확인, 자동 다운로드 끄기, 업데이트 후 재시작을 선택할 수 있습니다. 첫 실행에 실패하면 기존 바로가기를 다시 여세요.
+
 2026-11-28 시험판에서는 Google 연결 해제 후 자격증명 정리, D-day 동시 저장, 설정 복구, 폴더 변경 중 새로고침, Codex·Claude 최근 작업 목록과 일정 캐시 표시를 수정했습니다. [Windows 검증 기록](VERIFICATION.md)
 
 2026-11-02 안정성 개선: 설정의 null 경로 처리, 저장 실패 시 기존 설정 보존, Claude 개별 기록 실패 격리를 보완했습니다. [검토·개선 기록](../docs/plans/2026-11-02-windows-review.md)과 [검증 기록](VERIFICATION.md)을 확인하세요.
@@ -47,5 +49,7 @@ Windows/scripts/build.ps1: 잠금 파일 기반 복원 및 Release 빌드.
 Windows/scripts/test.ps1 -NativeUi -Credential: JS, 네이티브, 합성 WAL, WebView2 및 별도 시험 자격증명 검증.
 Windows/scripts/test.ps1 -SourceOnly: 공용 UI 로직과 현재 C# D-day 저장소·브리지 정책을 시험합니다. C# 단독 시험에는 .NET 10 기반 PowerShell이 필요하며 WPF 앱 전체 빌드를 대체하지 않습니다. 네이티브 시험은 소스보다 오래된 실행 파일을 거부합니다.
 Windows/scripts/package.ps1: self-contained ZIP 생성 및 배포 실행 파일 검사.
+
+배포용 ZIP을 만들 때는 `./Windows/scripts/package.ps1 -ReleaseTag windows-YYYY.MM.DD-N`으로 GitHub에 게시할 태그를 지정하세요. 패키지 검사는 격리된 구버전에서 ZIP을 적용하고 새 EXE의 자체 시험과 이전 버전 복귀 조건을 검증합니다.
 
 SDK 10.0.400과 WebView2 SDK 1.0.4191.47을 고정했습니다. 개발 스크립트는 SDK 최초 실행 인증서 생성을 비활성화합니다. 업데이트와 배포는 별도 작업입니다.

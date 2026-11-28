@@ -20,6 +20,13 @@ namespace Orbit;
 internal static class Program
 {
     [STAThread] public static int Main(string[] args) {
+        if(args.Length==4 && args[0]=="--verify-update-archive")return UpdateTests.Package(args[1],args[2],args[3]);
+        if(args.Length==2 && args[0]=="--verify-published-update")return UpdateTests.Published(args[1]).GetAwaiter().GetResult();
+        if(args.Length==2 && args[0]=="--wait-update") {
+            if(!int.TryParse(args[1],out var parent)||parent<=0||parent==Environment.ProcessId)return 2;
+            try {using var prior=Process.GetProcessById(parent);if(!prior.WaitForExit(30000))return 2;}
+            catch(ArgumentException) { /* Parent has already exited. */ }
+        }
         if(args.Length==2 && args[0]=="--sqlite-reader")return SqliteProbe.Child(args[1]);
         if(args.Contains("--sqlite-test"))return SqliteProbe.Run().GetAwaiter().GetResult();
         if(args.Contains("--schema-probe")){foreach(var pair in new[]{("state_5.sqlite","threads"),("thread_history_1.sqlite","thread_turns")}){using var db=new ReadSqlite(Path.Combine(Settings.Load().Codex,pair.Item1));Console.WriteLine(JsonSerializer.Serialize(new {table=pair.Item2,columns=db.Query("PRAGMA table_info("+pair.Item2+")").Select(r=>r["name"])}));}return 0;}
@@ -43,6 +50,7 @@ internal static class Program
             catch{return 2;}
         }
         try {
+            if(!qaInstance && new OrbitUpdater().StartNewer())return 0;
             var app=new System.Windows.Application {ShutdownMode=ShutdownMode.OnExplicitShutdown};
             var window=new OrbitWindow(qaInstance,app,args.Contains("--hold"),qaDataRoot,qaPhase);
             app.Startup+=(_,_)=>{window.ShowPanel();};
@@ -88,6 +96,9 @@ internal sealed class OrbitWindow : Window
     int showRequests;
     readonly HashSet<string> pending=new();
     readonly RefreshQueue refreshQueue=new();
+    readonly OrbitUpdater updater=new();
+    readonly DispatcherTimer updateTimer=new(){Interval=TimeSpan.FromHours(6)};
+    bool updatesStarted;
     LocalSnapshot local=new();
     bool ready,pinned,modal,refreshing,quitting;
     DateTime lastLocal=DateTime.MinValue;
@@ -129,6 +140,7 @@ internal sealed class OrbitWindow : Window
             if(!smoke||qaDataRoot!=null) {
                 var loaded=await Task.Run(()=>Settings.Load(qaDataRoot,qaDataRoot==null));
                 settings.Theme=loaded.Theme;settings.TextSize=loaded.TextSize;settings.Drive=loaded.Drive;settings.Vault=loaded.Vault;settings.Codex=loaded.Codex;settings.Claude=loaded.Claude;
+                settings.AutoDownloadUpdates=loaded.AutoDownloadUpdates;
             }
             _=CoreWebView2Environment.GetAvailableBrowserVersionString();
             var profile=qaDataRoot!=null?Path.Combine(qaDataRoot,"WebView2"):smoke?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OrbitDevelopment","qa-profile"):Path.Combine(Settings.DataRoot,"WebView2");
@@ -226,6 +238,7 @@ internal sealed class OrbitWindow : Window
         Send(new(){["kind"]="snapshot",["protocolVersion"]=2,["platform"]="windows",
             ["capabilities"]=new JsonObject{["launchAtLogin"]=false,["chooseAgentRoots"]=true,["agentDesktopOpen"]=true,["dday"]=true},
             ["theme"]=settings.Theme,["pinned"]=pinned,["refreshing"]=refreshing,
+            ["update"]=new JsonObject{["version"]=updater.Current,["enabled"]=settings.AutoDownloadUpdates,["busy"]=updater.Busy,["message"]=updater.Message,["ready"]=updater.Ready},
             ["files"]=Array(local.Files),["agents"]=Array(local.Agents),["events"]=Array(google.Events),["tasks"]=Array(google.Tasks),["ddays"]=ddays.Snapshot(),["ddayError"]=ddays.Error,["statuses"]=Array(statuses),
             ["settings"]=new JsonObject{["textSize"]=settings.TextSize,["drive"]=Leaf(settings.Drive),["vault"]=Leaf(settings.Vault),["codex"]=Leaf(settings.Codex),["claude"]=Leaf(settings.Claude),["googleConnected"]=google.Connected,["googleConfigured"]=google.Configured,["googleAuthorizing"]=google.Authorizing}});
     }
@@ -267,7 +280,20 @@ internal sealed class OrbitWindow : Window
         if(qaDataRoot!=null&&action is not ("ready" or "theme" or "textSize" or "addDday" or "updateDday" or "archiveDday" or "deleteDday"))return;
         switch(action)
         {
-            case "ready":ready=true;await Refresh(false);break;
+            case "ready":
+                ready=true;
+                if(!updatesStarted && !smoke && updater.Current!=null) {
+                    updatesStarted=true;updater.MarkHealthy();
+                    updateTimer.Tick+=async(_,_)=>{if(settings.AutoDownloadUpdates)await updater.Check(Publish);};
+                    updateTimer.Start();
+                    if(settings.AutoDownloadUpdates)_=updater.Check(Publish);
+                }
+                await Refresh(false);break;
+            case "autoUpdate":ChangeSettings(next=>next.AutoDownloadUpdates=Value());if(settings.AutoDownloadUpdates)_=updater.Check(Publish);break;
+            case "checkUpdate":_=updater.Check(Publish);break;
+            case "restartUpdate":
+                if(google.Authorizing || pending.Count>1 || !updater.StartNewer())throw new InvalidOperationException();
+                Exit();break;
             case "refresh":await Refresh(true);break;
             case "theme":ChangeSettings(next=>next.Theme=message.GetProperty("value").GetString()!);break;
             case "textSize":ChangeSettings(next=>next.TextSize=message.GetProperty("value").GetString()!);break;

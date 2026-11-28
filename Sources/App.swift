@@ -4,6 +4,20 @@ import WebKit
 
 @main struct OrbitMain {
   @MainActor static func main() async {
+    let args = CommandLine.arguments
+    if args.count == 5, args[1] == "--verify-update-archive" {
+      do {try await UpdateSelfTests.package(dmg:URL(fileURLWithPath:args[2]),tag:args[3],sha:args[4]);exit(0)}
+      catch {print("FAIL macOS release update");exit(1)}
+    }
+    if args.count == 3, args[1] == "--verify-published-update" {
+      do {try await UpdateSelfTests.package(dmg:nil,tag:args[2]);exit(0)}
+      catch {print("FAIL published macOS update");exit(1)}
+    }
+    if let i = args.firstIndex(of: "--wait-update") {
+      guard args.indices.contains(i+1), let pid = Int32(args[i+1]), pid > 0, pid != getpid() else { exit(2) }
+      for _ in 0..<300 where kill(pid,0) == 0 { try? await Task.sleep(nanoseconds: 100_000_000) }
+      if kill(pid,0) == 0 { exit(2) }
+    }
     if CommandLine.arguments.contains("--self-test") {
       let ok = await SelfTests.run()
       exit(ok ? 0 : 1)
@@ -25,6 +39,7 @@ import WebKit
       other.activate(options: [.activateAllWindows])
       exit(0)
     }
+    if MacUpdater().startNewer(background: args.contains("--background")) { exit(0) }
     let delegate = OrbitApp()
     app.delegate = delegate
     app.setActivationPolicy(.accessory)

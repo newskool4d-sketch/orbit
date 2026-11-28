@@ -13,6 +13,7 @@ internal static class BridgePolicy
     private static readonly Dictionary<string, string[]> Fields = new()
     {
         ["ready"]=[], ["refresh"]=[], ["close"]=[], ["quit"]=[],
+        ["checkUpdate"]=[], ["restartUpdate"]=[], ["autoUpdate"]=["value"],
         ["theme"]=["value"], ["textSize"]=["value"], ["pin"]=["value"], ["openFile"]=["id"],
         ["openAgent"]=["id","mode"], ["openEvent"]=["id","meeting"],
         ["completeTask"]=["id","value"], ["openCalendar"]=[], ["openTasks"]=[],

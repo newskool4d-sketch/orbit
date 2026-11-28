@@ -28,6 +28,8 @@ fi
 export TZ=UTC NO_COLOR=1
 mkdir -p "$ORBIT_OUTPUT"
 ORBIT_COMMIT="$(git rev-parse HEAD)"
+export RELEASE_TAG="${RELEASE_TAG:-macos-$(date -u +%Y.%m.%d)}"
+[[ "$RELEASE_TAG" =~ ^macos-[0-9]{4}\.[0-9]{2}\.[0-9]{2}(-[1-9][0-9]{0,6})?$ ]]
 ORBIT_ID="Orbit.macOS-$(date -u +%Y%m%d-%H%M%S)"
 ORBIT_DMG="$ORBIT_OUTPUT/$ORBIT_ID.dmg"
 ORBIT_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)"
@@ -62,7 +64,7 @@ tracked = subprocess.check_output(['git', 'ls-files', '-z'], cwd=root).decode().
 manifest = '\n'.join(f'{p} {hashlib.sha256((root / p).read_bytes()).hexdigest()}' for p in sorted(filter(None, tracked)))
 info = {
     'packageId': os.environ['ORBIT_ID'], 'builtAtUtc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
-    'baseCommit': os.environ['ORBIT_COMMIT'], 'workingTreeDirty': False,
+    'baseCommit': os.environ['ORBIT_COMMIT'], 'workingTreeDirty': False, 'releaseTag': os.environ['RELEASE_TAG'],
     'sourceManifestSha256': hashlib.sha256(manifest.encode()).hexdigest(),
     'version': os.environ['ORBIT_VERSION'], 'bundleVersion': os.environ['ORBIT_BUILD'],
     'architecture': 'arm64', 'minimumMacOS': os.environ['ORBIT_MINIMUM'],
@@ -120,5 +122,8 @@ info.update({
 (output / (os.environ['ORBIT_ID'] + '.verification.json')).write_text(json.dumps(info, ensure_ascii=False, indent=2) + '\n')
 PY
 (cd "$ORBIT_OUTPUT" && shasum -a 256 "$ORBIT_ID.dmg" >"$ORBIT_ID.dmg.sha256" && shasum -a 256 -c "$ORBIT_ID.dmg.sha256")
+hdiutil detach "$ORBIT_MOUNT"
+ORBIT_MOUNTED=false
+build/Orbit.app/Contents/MacOS/Orbit --verify-update-archive "$ORBIT_DMG" "$RELEASE_TAG" "$(cut -d ' ' -f 1 "$ORBIT_DMG.sha256")"
 printf 'DMG ready: %s\n' "$ORBIT_DMG"
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then printf 'package_id=%s\n' "$ORBIT_ID" >>"$GITHUB_OUTPUT"; fi

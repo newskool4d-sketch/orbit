@@ -1,6 +1,12 @@
 name: CI
 
 on:
+  workflow_dispatch:
+    inputs:
+      macos_release_tag:
+        description: Published macOS tag for the isolated live update test
+        required: true
+        type: string
   push:
     branches: [main]
   pull_request:
@@ -24,6 +30,11 @@ jobs:
       - name: Build, self-test, shared web tests, auth bridge tests
         shell: bash
         run: bash scripts/test.sh
+      - name: Verify the public macOS update in a temporary profile
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_TAG: ${{ inputs.macos_release_tag }}
+        run: build/Orbit.app/Contents/MacOS/Orbit --verify-published-update "$RELEASE_TAG"
 
   windows:
     name: Windows build, self-test, shared web tests
