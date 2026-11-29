@@ -103,11 +103,15 @@ func httpsURL(_ value: String) -> URL? {
 }
 
 final class Preferences {
+  static let themes = ["pearl", "cobalt", "sky", "dusk"]
   let defaults = UserDefaults.standard
   var theme: String {
-    get { defaults.string(forKey: "theme") ?? "moss" }
+    get {
+      let saved = defaults.string(forKey: "theme") ?? "cobalt"
+      return Preferences.themes.contains(saved) ? saved : "cobalt"
+    }
     set {
-      if ["moss", "pearl", "cobalt"].contains(newValue) { defaults.set(newValue, forKey: "theme") }
+      if Preferences.themes.contains(newValue) { defaults.set(newValue, forKey: "theme") }
     }
   }
   var textSize: String {

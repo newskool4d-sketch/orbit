@@ -21,7 +21,7 @@ Windows와 macOS 모두 2026.11.28-2 시험판부터 앱이 시작할 때와 실
 
 ## macOS 안내
 
-macOS 메뉴 막대에서 일정·할 일·최근 파일·Codex·Claude Code 작업을 확인하는 개인용 앱입니다. 승인된 Moss/Pearl/Midnight 디자인을 실제 AppKit 팝오버로 구현했습니다.
+macOS 메뉴 막대에서 일정·할 일·최근 파일·Codex·Claude Code 작업을 확인하는 개인용 앱입니다. 승인된 글래스 디자인(Midnight·Dusk·Pearl·Sky)을 실제 AppKit 팝오버로 구현했습니다.
 
 ## 실행
 

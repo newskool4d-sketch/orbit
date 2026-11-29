@@ -48,7 +48,7 @@ internal static class BridgePolicy
             }
             if (fields.Contains("id") && !root.TryGetProperty("id",out _)) return false;
             if (fields.Contains("value") && !root.TryGetProperty("value",out _)) return false;
-            if (a.GetString()=="theme" && (root.GetProperty("value").ValueKind!=JsonValueKind.String || root.GetProperty("value").GetString() is not ("moss" or "pearl" or "cobalt"))) return false;
+            if (a.GetString()=="theme" && (root.GetProperty("value").ValueKind!=JsonValueKind.String || root.GetProperty("value").GetString() is not ("pearl" or "cobalt" or "sky" or "dusk"))) return false;
             if (a.GetString()=="textSize" && (root.GetProperty("value").ValueKind!=JsonValueKind.String || root.GetProperty("value").GetString() is not ("normal" or "large" or "xlarge"))) return false;
             if (a.GetString() is "addDday" or "updateDday")
             {

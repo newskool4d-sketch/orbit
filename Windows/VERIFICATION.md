@@ -1,5 +1,21 @@
 # Windows 구현 검증 기록
 
+## 2026-11-29 화면 개편 검증
+
+공용 화면(Resources)의 글래스 디자인 개편, 테마 4종(Midnight·Dusk·Pearl·Sky), 캘린더 종류 선택 상자, 토글 스위치 변경을 Windows 11 10.0.26300에서 확인했다.
+
+| 항목 | 상태 | 근거 |
+| --- | --- | --- |
+| Release 빌드 | PASS | 고정 SDK 10.0.400, locked restore, 경고 0·오류 0 |
+| 공용 JS / C# D-day 소스 | PASS | 47/47(캘린더 선택·테마 대체 2개 추가), 37/37 |
+| 네이티브 자체 시험 | PASS | 138/138 |
+| SQLite 읽기 전용 | PASS | 합성 WAL, 쓰기 I/O 0회/0바이트 |
+| WebView2 | PASS | 네이티브 왕복, D-day 테마 4종×글자 3단계 12조합, 배율 상당 40조합 |
+| 재시작 복원 | PASS | 격리 프로세스 2개에서 xlarge·D-day 복원 |
+| macOS | 미검증 | 이 PC에서 Swift 빌드 불가. 테마 허용 목록을 고친 Sources 3개 파일은 macOS 러너 빌드로만 확인 |
+
+Credential Manager 왕복, 실제 Google 계정, 설치 프로그램의 설치·제거 왕복은 이번에 실행하지 않았다. 캘린더 선택 상자의 네이티브 팝업과 실제 캘린더 이름 표시는 합성 일정으로만 확인했다.
+
 ## 2026-11-28 회귀 시험
 
 Windows Release 빌드에서 경고와 오류는 각각 0개였다. 공용 웹 44개, D-day 소스 37개, 네이티브 자체 시험 131개를 통과했다. `Windows/scripts/test.ps1 -NativeUi -Credential`에서 전용 시험 자격증명 왕복, D-day 화면 9조합, 배율 상당 렌더링 40조합, 두 프로세스에 걸친 설정·D-day 복원을 확인했다.

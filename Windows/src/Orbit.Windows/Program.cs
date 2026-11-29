@@ -187,14 +187,14 @@ internal sealed class OrbitWindow : Window
                     pass&=await DisplayScaleUiTests.Run(web,qa);
                     if(!string.IsNullOrEmpty(qa)) {
                         Directory.CreateDirectory(qa);
-                        foreach(var theme in new[]{"moss","pearl","cobalt"}) {
+                        foreach(var theme in new[]{"pearl","cobalt","sky","dusk"}) {
                             await core.ExecuteScriptAsync("state.theme='"+theme+"';render();");
                             await Task.Delay(100);
                             using var shot=File.Create(Path.Combine(qa,"windows-"+theme+".png"));
                             await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
                         }
                         foreach(var textSize in new[]{"normal","large","xlarge"}) {
-                            await core.ExecuteScriptAsync("state.theme='moss';state.settings.textSize='"+textSize+"';render();");
+                            await core.ExecuteScriptAsync("state.theme='cobalt';state.settings.textSize='"+textSize+"';render();");
                             await Task.Delay(100);
                             using var shot=File.Create(Path.Combine(qa,"windows-text-"+textSize+".png"));
                             await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);

@@ -240,7 +240,7 @@ import WebKit
       app.quit()
     case "refresh": await refresh(forceFiles: true)
     case "theme":
-      guard let value = body["value"] as? String, ["moss", "pearl", "cobalt"].contains(value) else {
+      guard let value = body["value"] as? String, Preferences.themes.contains(value) else {
         throw OrbitError(message: "지원하지 않는 테마입니다.")
       }
       prefs.theme = value

@@ -4,7 +4,7 @@ Approved: 2026-09-05. User approved the Orbit menu-bar dashboard visual design a
 
 ## Product
 
-An actual macOS menu-bar application with a 560px panel, three themes (Moss default, Pearl, Midnight), today's Google Calendar events and Google Tasks, recently modified Drive/Obsidian documents, Codex and Claude Code tasks. Simple actions: complete/reopen tasks, open files, return to AI sessions. No new AI messages or session execution without a click.
+An actual macOS menu-bar application with a 560px panel, four glass themes (Midnight default, Dusk, Pearl, Sky; revised 2026-11-29, replacing Moss), today's Google Calendar events and Google Tasks, recently modified Drive/Obsidian documents, Codex and Claude Code tasks. Simple actions: complete/reopen tasks, open files, return to AI sessions. No new AI messages or session execution without a click.
 
 ## Architecture
 

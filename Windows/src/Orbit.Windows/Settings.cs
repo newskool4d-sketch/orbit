@@ -5,7 +5,7 @@ namespace Orbit;
 internal sealed class Settings
 {
     public int SchemaVersion {get;set;}=1;
-    public string Theme {get;set;}="moss";
+    public string Theme {get;set;}="cobalt";
     public string TextSize {get;set;}="normal";
     public bool AutoDownloadUpdates {get;set;}=true;
     public string Drive {get;set;}="";
@@ -19,7 +19,7 @@ internal sealed class Settings
         catch(FileNotFoundException){return null;}
         catch(DirectoryNotFoundException){return null;}
         if(s?.SchemaVersion!=1)throw new InvalidDataException("settings-schema");
-        if(s.Theme is not ("moss" or "pearl" or "cobalt"))s.Theme="moss";
+        if(s.Theme is not ("pearl" or "cobalt" or "sky" or "dusk"))s.Theme="cobalt";
         if(s.TextSize is not ("normal" or "large" or "xlarge"))s.TextSize="normal";
         s.Drive??="";s.Vault??="";s.Codex??="";s.Claude??="";
         return s;

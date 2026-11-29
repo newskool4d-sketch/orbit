@@ -115,7 +115,7 @@ import WebKit
     popover.behavior = value ? .applicationDefined : .transient
   }
   func applyTheme(_ theme: String) {
-    popover.appearance = NSAppearance(named: theme == "pearl" ? .aqua : .darkAqua)
+    popover.appearance = NSAppearance(named: ["pearl", "sky"].contains(theme) ? .aqua : .darkAqua)
   }
   @objc func quit() { NSApp.terminate(nil) }
   func applicationWillTerminate(_ notification: Notification) {

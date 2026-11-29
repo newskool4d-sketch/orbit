@@ -318,3 +318,33 @@ test('calendar dates stay one day apart through DST and use the local date acros
     assert.deepEqual(JSON.parse(result.stdout), [day, 1, 1]);
   }
 });
+
+test('calendar dropdown filters by calendar and resets when that calendar disappears', () => {
+  const f = fixture(), now = new Date();
+  const at = hour => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, hour).getTime() / 1000;
+  const event = (id, calendar) => ({id, title:id, calendar, start:at(9), end:at(10), allDay:false});
+  const events = [event('work-a','업무'), event('home-a','개인'), event('work-b','업무')];
+  f.snapshot({settings:{googleConnected:true}, events});
+  const select = f.get('#calendar-filter'), list = f.get('#calendar-list');
+  assert.match(select.innerHTML, /전체 캘린더 \(3\)/);
+  assert.match(select.innerHTML, /value="업무">업무 \(2\)/);
+  assert.match(list.innerHTML, /work-a[\s\S]*home-a/);
+  f.listeners.change[0]({target:{id:'calendar-filter', value:'업무', matches:() => false}});
+  assert.match(list.innerHTML, /work-a[\s\S]*work-b/);
+  assert.doesNotMatch(list.innerHTML, /home-a/);
+  assert.equal(String(f.get('#calendar-count').textContent), '3');
+  f.snapshot({settings:{googleConnected:true}, events:[events[1]]});
+  assert.equal(select.value, '');
+  assert.match(list.innerHTML, /home-a/);
+});
+
+test('retired or unknown theme names fall back to Midnight', () => {
+  const f = fixture();
+  assert.equal(f.document.body.dataset.theme, 'cobalt');
+  for (const theme of ['pearl', 'cobalt', 'sky', 'dusk']) {
+    f.snapshot({theme});
+    assert.equal(f.document.body.dataset.theme, theme);
+  }
+  f.snapshot({theme:'unknown'});
+  assert.equal(f.document.body.dataset.theme, 'cobalt');
+});

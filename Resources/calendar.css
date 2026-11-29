@@ -2,45 +2,87 @@
   margin-top: 0;
 }
 
+.calendar-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.calendar-tools span {
+  flex-shrink: 0;
+  color: var(--dim);
+  font-size: var(--font-meta);
+}
+
 .calendar-list {
   display: grid;
-  gap: 19px;
+  gap: 18px;
 }
 
 .calendar-day h3 {
-  margin: 0 0 8px;
+  margin: 0 2px 8px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-meta);
   font-weight: 600;
 }
 
 .calendar-events {
-  border-top: 1px solid var(--line);
+  border: 1px solid var(--glass-edge);
+  border-radius: 14px;
+  overflow: hidden;
 }
 
 .calendar-event {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 13px;
-  padding: 13px 4px;
+  gap: 12px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--line);
   background: none;
   color: var(--text);
+  line-height: 1.5;
   text-align: left;
+  transition: background .16s ease;
+}
+
+.calendar-event:last-child {
+  border-bottom: none;
+}
+
+.calendar-event:hover {
+  background: var(--glass-fill);
 }
 
 .calendar-event.past {
   opacity: .58;
 }
 
-.calendar-event > .event-time {
-  width: 83px;
+/* Colour stripe per calendar, so mixed calendars stay distinguishable. */
+.calendar-event::before {
+  content: '';
+  align-self: stretch;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--cal-0);
   flex-shrink: 0;
-  color: var(--accent);
-  font-size: 10px;
+}
+
+.calendar-event.cal-1::before { background: var(--cal-1); }
+.calendar-event.cal-2::before { background: var(--cal-2); }
+.calendar-event.cal-3::before { background: var(--cal-3); }
+.calendar-event.cal-4::before { background: var(--cal-4); }
+.calendar-event.cal-5::before { background: var(--cal-5); }
+
+.calendar-event > .event-time {
+  width: 96px;
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: var(--font-meta);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  line-height: 1.45;
 }
 
 .event-copy {
@@ -50,9 +92,8 @@
 
 .event-copy strong {
   display: block;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.45;
+  font-size: var(--font-body);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -60,25 +101,24 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 5px;
+  margin-top: 1px;
   color: var(--dim);
-  font-size: 9px;
-  line-height: 1.4;
+  font-size: var(--font-meta);
 }
 
 .event-copy small svg {
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
 }
 
 .calendar-event > svg {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   color: var(--dim);
 }
 
 @media (max-width: 430px) {
-  nav {
-    gap: 16px;
+  .calendar-tools {
+    flex-wrap: wrap;
   }
 }

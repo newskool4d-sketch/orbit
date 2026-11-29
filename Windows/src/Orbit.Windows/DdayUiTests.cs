@@ -77,7 +77,7 @@ internal static class DdayUiTests
         await simulateResume();
         bool resumePass=await core.ExecuteScriptAsync("window.__orbitResumeCalls===1")=="true";
         bool layout=true;
-        foreach(var theme in new[]{"moss","pearl","cobalt"})
+        foreach(var theme in new[]{"pearl","cobalt","sky","dusk"})
         foreach(var size in new[]{"normal","large","xlarge"})
         {
             await core.ExecuteScriptAsync("state.theme='"+theme+"';state.settings.textSize='"+size+"';render();openDdayManager(state.ddays[0].id);");
@@ -92,7 +92,7 @@ internal static class DdayUiTests
             }
             await core.ExecuteScriptAsync("closeDdayManager();");
         }
-        Console.WriteLine(JsonSerializer.Serialize(new{test="dday-native-ui",pass=crud&&layout&&keyboardPass&&resumePass,crud,layout,keyboard=keyboardPass,resume=resumePass,combinations=9}));
+        Console.WriteLine(JsonSerializer.Serialize(new{test="dday-native-ui",pass=crud&&layout&&keyboardPass&&resumePass,crud,layout,keyboard=keyboardPass,resume=resumePass,combinations=12}));
         return crud&&layout&&keyboardPass&&resumePass;
     }
 }
