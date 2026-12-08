@@ -16,7 +16,7 @@ internal static class BridgePolicy
         ["checkUpdate"]=[], ["restartUpdate"]=[], ["autoUpdate"]=["value"],
         ["theme"]=["value"], ["textSize"]=["value"], ["pin"]=["value"], ["openFile"]=["id"],
         ["openAgent"]=["id","mode"], ["openEvent"]=["id","meeting"],
-        ["completeTask"]=["id","value"], ["openCalendar"]=[], ["openTasks"]=[],
+        ["completeTask"]=["id","value"], ["addTask"]=["title","due"], ["openCalendar"]=[], ["openTasks"]=[],
         ["addDday"]=["title","targetDate","pinned"],
         ["updateDday"]=["id","title","targetDate","pinned"],
         ["archiveDday"]=["id","value"], ["deleteDday"]=["id"],
@@ -55,6 +55,13 @@ internal static class BridgePolicy
                 if (!root.TryGetProperty("title",out var title) || title.ValueKind!=JsonValueKind.String || title.GetString() is not string titleValue || titleValue.Trim().Length is <1 or >120 || titleValue.Any(char.IsControl)) return false;
                 if (!root.TryGetProperty("targetDate",out var date) || date.ValueKind!=JsonValueKind.String || !root.TryGetProperty("pinned",out _)) return false;
                 try { DdayStore.ValidDate(date.GetString()!); } catch (InvalidOperationException) { return false; }
+            }
+            if (a.GetString()=="addTask")
+            {
+                // 1024 is the Google Tasks title limit; due is empty or a real calendar date.
+                if (!root.TryGetProperty("title",out var title) || title.ValueKind!=JsonValueKind.String || title.GetString() is not string titleValue || titleValue.Trim().Length is <1 or >1024 || titleValue.Any(char.IsControl)) return false;
+                if (!root.TryGetProperty("due",out var due) || due.ValueKind!=JsonValueKind.String) return false;
+                if (due.GetString()!.Length>0) try { DdayStore.ValidDate(due.GetString()!); } catch (InvalidOperationException) { return false; }
             }
             message = root.Clone(); return true;
         } catch (JsonException) { return false; }

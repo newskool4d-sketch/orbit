@@ -222,6 +222,27 @@ internal sealed class Google : IDisposable
             if(task["completed"]!.GetValue<bool>()!=completed)throw new InvalidOperationException("Google Tasks에 변경을 저장하지 못했습니다. 연결 상태를 확인하고 다시 시도하세요.");
         }finally{gate.Release();}
     }
+    // Adds to the account's default list. A lost response may still have created the task, so a
+    // failure re-reads the list instead of retrying, which could duplicate it.
+    public async Task Add(string title,string due,Action changed) {
+        if(Authorizing)throw new InvalidOperationException("로그인 중에는 변경할 수 없습니다.");
+        await gate.WaitAsync();
+        try {
+            if(reauthRequired)throw new GoogleReauthRequiredException();
+            if(!Connected)throw new InvalidOperationException("Google 연결이 필요합니다.");
+            var body=new JsonObject{["title"]=title.Trim()};
+            if(due.Length>0)body["due"]=due+"T00:00:00.000Z";
+            var saved=false;
+            try{saved=S((await Api("tasks/v1/lists/@default/tasks",HttpMethod.Post,body))["id"]).Length>0;}
+            catch(GoogleReauthRequiredException){throw;}
+            catch{}
+            try{await RefreshTasks();TasksUpdated=DateTimeOffset.UtcNow.ToUnixTimeSeconds();TasksError=null;}
+            catch(GoogleReauthRequiredException){TasksError=ReauthError;}
+            catch{TasksError=SyncError;}
+            finally{changed();}
+            if(!saved)throw new InvalidOperationException("할 일 추가를 확인하지 못했습니다. 목록에 없으면 다시 시도하세요.");
+        }finally{gate.Release();}
+    }
     public static void Open(string url) {
         if(!PathPolicy.Https(url))throw new InvalidOperationException("허용되지 않은 링크입니다.");
         Process.Start(new ProcessStartInfo(url){UseShellExecute=true});

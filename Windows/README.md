@@ -25,7 +25,7 @@ Windows 11 x64에서 원본 Orbit UI를 실행하는 WPF/WebView2 호스트입�
 - Google 연결 없이 사용하는 중요 날짜(D-day) 직접 등록, 편집, 중요 표시, 보관, 삭제와 로컬 저장.
 - Drive/Obsidian 파일 메타데이터, Claude Code 로컬 기록, Codex SQLite 최근 작업의 제한된 읽기.
 - Codex/Claude 설치 앱 열기. 기존 대화의 정확한 재개 및 같은 프로젝트 새 작업 생성은 구현하지 않았으며 카드에 작업 직접 선택을 안내합니다.
-- Google OAuth PKCE, Calendar 조회, Tasks 조회·완료·다시 열기 코드. 인증 정보는 Windows Credential Manager에 보관합니다.
+- Google OAuth PKCE, Calendar 조회, Tasks 조회·추가(기본 목록)·완료·다시 열기 코드. 인증 정보는 Windows Credential Manager에 보관합니다.
 - Tasks 처리 중·결과 불명 상태의 중복 조작 차단과 오류 표시.
 
 Google 실제 계정 연동은 아직 미검증입니다. 클라이언트 파일 가져오기만으로 실제 API 검증이 완료되지는 않습니다.
