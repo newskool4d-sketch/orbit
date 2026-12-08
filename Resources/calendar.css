@@ -128,7 +128,10 @@
 #event-add { grid-area: 1 / 2; }
 
 .event-form-row,
+#event-calendar-field,
 #event-form .help { grid-column: 1 / -1; }
+
+#event-calendar-field[hidden] { display: none; }
 
 #event-form[hidden] { display: none; }
 
