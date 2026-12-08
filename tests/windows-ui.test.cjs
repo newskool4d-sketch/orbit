@@ -30,6 +30,11 @@ test('pending and unknown server mutations remain locked without a local request
     assert.match(nodes.get('#task-section').innerHTML.match(/<input\b[^>]*>/)[0], /aria-disabled="true"/);
   }
 });
+test('showing the panel restores a minimized window before activating it', () => {
+  const host = fs.readFileSync(path.join(__dirname, '../Windows/src/Orbit.Windows/Program.cs'), 'utf8');
+  const show = host.slice(host.indexOf('public void ShowPanel()'), host.indexOf('async Task Initialize()'));
+  assert.match(show, /Show\(\);[\s\S]*if\(IsIconic\(handle\)\)ShowWindow\(handle,9\);[\s\S]*Activate\(\);/);
+});
 test('new-project behavior is visible without hovering', () => {
   const { context } = fixture();
   const html = vm.runInContext("agentCard({id:'fixture',provider:'claude',title:'fixture',openMode:'projectNew'})", context);
