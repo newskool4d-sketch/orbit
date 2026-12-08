@@ -146,5 +146,9 @@ test('Both native hosts expose D-day capability and preserve corrupt local store
     assert.match(macHost, new RegExp(`case "${action}"`));
   }
   assert.match(windowsHost, /\["dday"\]=true/);
+  // Windows adds Google tasks; macOS must not advertise the capability before its bridge handles it.
+  assert.match(windowsHost, /case "addTask"/);
+  assert.match(windowsHost, /\["addTask"\]=true/);
+  assert.equal(/"addTask": true/.test(macHost), /case "addTask"/.test(macHost));
   assert.match(macHost, /"dday": true/);
 });

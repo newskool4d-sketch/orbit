@@ -236,7 +236,7 @@ internal sealed class OrbitWindow : Window
             statuses.Add(new(){["source"]=source,["state"]=error!=null?"error":google.Connected?"connected":"disconnected",["message"]=error??(google.Connected?"Google 연결됨":"Google 연결이 필요합니다."),["updated"]=updated,["stale"]=error!=null});
         }
         Send(new(){["kind"]="snapshot",["protocolVersion"]=2,["platform"]="windows",
-            ["capabilities"]=new JsonObject{["launchAtLogin"]=false,["chooseAgentRoots"]=true,["agentDesktopOpen"]=true,["dday"]=true},
+            ["capabilities"]=new JsonObject{["launchAtLogin"]=false,["chooseAgentRoots"]=true,["agentDesktopOpen"]=true,["dday"]=true,["addTask"]=true},
             ["theme"]=settings.Theme,["pinned"]=pinned,["refreshing"]=refreshing,
             ["update"]=new JsonObject{["version"]=updater.Current,["enabled"]=settings.AutoDownloadUpdates,["busy"]=updater.Busy,["message"]=updater.Message,["ready"]=updater.Ready},
             ["files"]=Array(local.Files),["agents"]=Array(local.Agents),["events"]=Array(google.Events),["tasks"]=Array(google.Tasks),["ddays"]=ddays.Snapshot(),["ddayError"]=ddays.Error,["statuses"]=Array(statuses),
@@ -329,6 +329,7 @@ internal sealed class OrbitWindow : Window
             case "cancelGoogle":google.Cancel();break;
             case "disconnectGoogle":try {await google.Disconnect();} finally {Publish();}break;
             case "completeTask":await google.Complete(Id(),Value(),Publish);break;
+            case "addTask":await google.Add(message.GetProperty("title").GetString()!,message.GetProperty("due").GetString()!,Publish);break;
             case "addDday":ddays.Add(message.GetProperty("title").GetString()!,message.GetProperty("targetDate").GetString()!,message.GetProperty("pinned").GetBoolean());Publish();break;
             case "updateDday":ddays.Update(Id(),message.GetProperty("title").GetString()!,message.GetProperty("targetDate").GetString()!,message.GetProperty("pinned").GetBoolean());Publish();break;
             case "archiveDday":ddays.Archive(Id(),Value());Publish();break;

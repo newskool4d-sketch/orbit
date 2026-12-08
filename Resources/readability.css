@@ -206,6 +206,29 @@ nav,
 
 .dday-pin { margin: 2px 0 0; }
 
+#task-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+#task-form[hidden] { display: none; }
+
+#task-form input {
+  min-width: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--glass-low);
+  color: var(--text);
+  font-size: var(--font-body);
+  transition: border-color .16s ease;
+}
+
+#task-form input:focus { border-color: var(--accent); }
+
+#task-title { flex: 1; }
+
 .form-error {
   margin: 10px 0 0;
   color: var(--orange);

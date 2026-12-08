@@ -307,6 +307,41 @@ test('forced task change cannot bypass refresh, pending, or unknown write locks'
   }
 });
 
+test('task form appears only when the host can add tasks and Google is connected', () => {
+  const f = fixture();
+  assert.equal(f.get('#task-form').hidden, true);
+  f.snapshot({ capabilities: { addTask: true } });
+  assert.equal(f.get('#task-form').hidden, true);
+  f.snapshot({ capabilities: { addTask: true }, settings: { googleConnected: true } });
+  assert.equal(f.get('#task-form').hidden, false);
+});
+
+test('task add sends one trimmed write, clears on success, and keeps input on failure', async () => {
+  const f = fixture(), submit = () => f.get('#task-form').listeners.submit({ preventDefault() {} });
+  const writes = () => f.calls.filter(call => call.action === 'addTask');
+  f.snapshot({ capabilities: { addTask: true }, settings: { googleConnected: true } });
+  await submit();
+  f.get('#task-title').value = 'fixture'; f.get('#task-due').value = '2027-02-29'; await submit();
+  assert.equal(writes().length, 0);
+  f.get('#task-title').value = ' fixture '; f.get('#task-due').value = '2030-01-02';
+  const saving = submit(), repeated = submit();
+  assert.equal(writes().length, 1);
+  assert.equal(f.get('#task-add').disabled, true);
+  const { action, request, ...args } = writes()[0];
+  assert.deepEqual(args, { title: 'fixture', due: '2030-01-02' });
+  f.context.window.orbit.receive({ kind: 'reply', request });
+  await saving; await repeated;
+  assert.equal(f.get('#task-title').value, '');
+  assert.equal(f.get('#task-due').value, '');
+  assert.equal(f.get('#task-add').disabled, false);
+  f.get('#task-title').value = 'kept';
+  const failing = submit();
+  f.context.window.orbit.receive({ kind: 'reply', request: writes()[1].request, error: 'fixture' });
+  await failing;
+  assert.equal(f.get('#task-title').value, 'kept');
+  assert.match(f.get('#toast').textContent, /다시 시도/);
+});
+
 test('calendar dates stay one day apart through DST and use the local date across the date line', () => {
   const declarations = source.split('\n').filter(line => /^function (dayKey|dayOrdinal|ddayDelta)\(/.test(line)).join('\n');
   for (const [zone, expected] of [['America/New_York', '2026-03-07'], ['Pacific/Kiritimati', '2026-03-08'], ['Pacific/Honolulu', '2026-03-07']]) {

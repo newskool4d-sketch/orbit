@@ -22,7 +22,8 @@ internal sealed class MemorySecrets : ISecrets
 }
 internal sealed class FakeHttp : HttpMessageHandler
 {
-    public bool LosePatch,FailGet,RejectPatch,LosePatchWithoutWrite,IncludeCalendar,FailCalendar,FailTasks;
+    public bool LosePatch,FailGet,RejectPatch,LosePatchWithoutWrite,IncludeCalendar,FailCalendar,FailTasks,LosePost,RejectPost;
+    public int Posts;public string LastPostPath="";
     public int Patches,TaskReads;public string LastBody="",Status="needsAction",CalendarEvents="{\"items\":[]}";
     public string? TokenError,TaskRows;public int TokenRequests;
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
@@ -42,6 +43,12 @@ internal sealed class FakeHttp : HttpMessageHandler
         else if(path.EndsWith("/users/@me/lists")) {
             TaskReads++;if(FailTasks)return new(HttpStatusCode.Forbidden){Content=new StringContent("{}")};
             json="{\"items\":[{\"id\":\"list\",\"title\":\"fixture\"}]}";
+        }
+        else if(request.Method==HttpMethod.Post&&path.EndsWith("/tasks")) {
+            Posts++;LastPostPath=path;LastBody=await request.Content!.ReadAsStringAsync(ct);
+            if(RejectPost)return new(HttpStatusCode.Forbidden){Content=new StringContent("{}")};
+            if(LosePost)throw new HttpRequestException("fixture");
+            json="{\"id\":\"created\"}";
         }
         else if(path.EndsWith("/tasks"))json=TaskRows??"{\"items\":[{\"id\":\"task\",\"title\":\"fixture\",\"status\":\""+Status+"\"}]}";
         else if(request.Method==HttpMethod.Patch) {
@@ -71,6 +78,9 @@ internal static class SelfTests
             foreach(var bad in new[]{"{\"action\":\"launchAtLogin\",\"request\":\"1\"}","{\"action\":\"pin\",\"request\":\"1\",\"value\":\"true\"}","{\"action\":\"refresh\",\"request\":\"1\",\"path\":\"fixture\"}","{\"action\":\"refresh\",\"action\":\"quit\",\"request\":\"1\"}","{\"action\":\"openFile\",\"request\":\"1\",\"id\":\"../fixture\"}","{\"action\":\"theme\",\"request\":\"1\",\"value\":\"unknown\"}","{\"action\":\"textSize\",\"request\":\"1\",\"value\":\"huge\"}"})
                 Check(!BridgePolicy.Validate(bad,out _),"invalid-message");
             Check(!BridgePolicy.Validate("{\"action\":\"addDday\",\"request\":\"1\",\"title\":\"fixture\",\"targetDate\":\"2027-02-29\",\"pinned\":false}",out _),"invalid-dday-date");
+            Check(BridgePolicy.Validate("{\"action\":\"addTask\",\"request\":\"1\",\"title\":\"fixture\",\"due\":\"2028-02-29\"}",out _)&&BridgePolicy.Validate("{\"action\":\"addTask\",\"request\":\"1\",\"title\":\"fixture\",\"due\":\"\"}",out _),"valid-task-message");
+            foreach(var bad in new[]{"{\"action\":\"addTask\",\"request\":\"1\",\"title\":\"fixture\"}","{\"action\":\"addTask\",\"request\":\"1\",\"title\":\" \",\"due\":\"\"}","{\"action\":\"addTask\",\"request\":\"1\",\"title\":\"fixture\",\"due\":\"2027-02-29\"}","{\"action\":\"addTask\",\"request\":\"1\",\"title\":\"fixture\",\"due\":\"\",\"list\":\"x\"}","{\"action\":\"addTask\",\"request\":\"1\",\"title\":\""+new string('x',1025)+"\",\"due\":\"\"}"})
+                Check(!BridgePolicy.Validate(bad,out _),"invalid-task-message");
             Check(!BridgePolicy.Validate(new string('x',65537),out _),"message-size");
             Check(OAuthPolicy.Challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")=="E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM","pkce-vector");
             bool rejected=false;try{OAuthPolicy.Parameters("?state=a&state=b");}catch(InvalidDataException){rejected=true;}Check(rejected,"duplicate-state");
@@ -110,6 +120,17 @@ internal static class SelfTests
             Check(google.Tasks[0]["mutationState"]!.ToString()=="unknown","ambiguous-write-lock");
             var before=fake.Patches;try{await google.Complete(id,true,()=>{});}catch(InvalidOperationException){}
             Check(before==fake.Patches,"no-repeat-unknown-write");
+            await google.Add(" fixture ","2030-01-02",()=>{});
+            var added=JsonNode.Parse(fake.LastBody)!;
+            Check(fake.Posts==1&&fake.LastPostPath.EndsWith("/lists/@default/tasks")&&added["title"]!.ToString()=="fixture"&&added["due"]!.ToString()=="2030-01-02T00:00:00.000Z","task-add-default-list");
+            await google.Add("fixture","",()=>{});
+            Check(fake.Posts==2&&!JsonNode.Parse(fake.LastBody)!.AsObject().ContainsKey("due"),"task-add-without-due");
+            foreach(var lost in new[]{true,false}) {
+                fake.LosePost=lost;fake.RejectPost=!lost;var posts=fake.Posts;var reads=fake.TaskReads;var unconfirmed=false;
+                try{await google.Add("fixture","",()=>{});}catch(InvalidOperationException){unconfirmed=true;}
+                Check(unconfirmed&&fake.Posts==posts+1&&fake.TaskReads==reads+1,lost?"task-add-lost-response-rereads-without-retry":"task-add-rejection-reported");
+            }
+            fake.LosePost=fake.RejectPost=false;
             await GoogleRegressionTests(store);
             Check(!PathPolicy.Https("file:///fixture")&&!PathPolicy.Https("https://user:pass@example.com"),"external-link-policy");
 

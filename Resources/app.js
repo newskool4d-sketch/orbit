@@ -7,7 +7,7 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 let state={files:[],agents:[],events:[],tasks:[],ddays:[],statuses:[],settings:{},theme:'cobalt',pinned:false,refreshing:true};
 let activeTab='today',fileSource='all',agentProvider='all',showAllTasks=false,showArchivedDdays=false,editingDdayId='',counter=0,toastTimer,ddayReturnFocus;
 let ddayBusy=false,ddayFormRevision=0,ddayListMarkup='',ddayMidnightTimer;
-let calendarFilter='',calendarOptionsMarkup='';
+let calendarFilter='',calendarOptionsMarkup='',taskBusy=false;
 const themes=['pearl','cobalt','sky','dusk'];
 function themeName(value){return themes.includes(value)?value:'cobalt'}
 const pending=new Map(),busyTasks=new Set();
@@ -77,7 +77,7 @@ function render(){
  const done=state.tasks.filter(t=>t.completed).length,total=state.tasks.length;
  $('#summary').textContent=status('tasks').state==='connected'?`오늘 일정 ${todayEvents.length}개, 남은 할 일 ${total-done}개. 차근차근 시작해볼까요?`:`최근 파일 ${state.files.length}개와 AI 작업 ${state.agents.length}개가 모였어요.`;
  $('#progress-count').textContent=state.settings.googleConnected?(total?`${done}/${total}`:'0'):'—';$('#progress-ring').style.strokeDashoffset=String(113.1*(1-(total?done/total:0)));$('.progress').setAttribute('aria-label',state.settings.googleConnected?`할 일 ${total}개 중 ${done}개 완료`:'Google Tasks 미연결');
- $('#agent-count').textContent=state.agents.length;renderToday(todayEvents);renderDdays();renderCalendar();renderFiles();renderAgents();renderSettings();renderDdayManager();scheduleDdayMidnight();
+ $('#agent-count').textContent=state.agents.length;renderToday(todayEvents);syncTaskForm();renderDdays();renderCalendar();renderFiles();renderAgents();renderSettings();renderDdayManager();scheduleDdayMidnight();
  $('#connections').innerHTML=['calendar','drive','obsidian','codex','claude'].map(s=>`<button class="${esc(status(s).state)}" data-action="settings" data-connection="${s}" title="${esc(status(s).message)}"><i class="dot"></i>${s==='calendar'?'Google':s==='claude'?'Claude':labels[s]}</button>`).join('');
  restoreFocus(bookmark);
 }
@@ -172,6 +172,18 @@ function renderToday(todayEvents){
  const fileNotice=localSourceNotice(['drive','obsidian']);$('#recent-preview').innerHTML=fileNotice+(files.length?files.map(fileCard).join(''):fileNotice?'':empty('표시할 최근 파일이 없습니다.'));
  const agents=[];for(const provider of ['codex','claude']){const a=state.agents.find(a=>a.provider===provider);if(a)agents.push(a)}const agentNotice=localSourceNotice(['codex','claude']);$('#agents-preview').innerHTML=agentNotice+(agents.length?agents.map(agentCard).join(''):agentNotice?'':empty('로컬 AI 작업 기록이 없습니다.'));
 }
+// The form lives outside #task-section so a snapshot re-render never discards what is being typed.
+function syncTaskForm(){$('#task-form').hidden=!(state.capabilities?.addTask&&state.settings.googleConnected);for(const selector of ['#task-title','#task-due','#task-add'])$(selector).disabled=taskBusy}
+async function submitTask(e){
+ e.preventDefault();if(taskBusy)return;
+ const title=$('#task-title').value.trim(),due=$('#task-due').value;
+ if(!title||title.length>1024||/[\u0000-\u001f\u007f-\u009f]/.test(title)){toast('할 일 제목은 제어 문자 없이 1자 이상 1024자 이하로 입력하세요.');$('#task-title').focus();return}
+ if(due&&!Number.isFinite(dayOrdinal(due))){toast('실제 존재하는 날짜를 선택하세요.');$('#task-due').focus();return}
+ taskBusy=true;syncTaskForm();
+ try{await send('addTask',{title,due});$('#task-title').value='';$('#task-due').value='';toast(due>dayKey()?'할 일을 추가했습니다. 전체 보기에서 확인하세요.':'할 일을 추가했습니다.')}
+ catch{toast('할 일 추가를 확인하지 못했습니다. 목록에 없으면 다시 시도하세요.')}
+ finally{taskBusy=false;syncTaskForm();$('#task-title').focus()}
+}
 function calendarName(event){return String(event.calendar||'기타')}
 function calendarTones(names){const used=new Set(),tones={};for(const name of names){let tone=0;for(const ch of name)tone=(tone*31+ch.codePointAt(0))%997;tone%=6;for(let i=0;i<6&&used.has(tone);i++)tone=(tone+1)%6;used.add(tone);tones[name]=tone}return tones}
 function renderCalendar(){
@@ -215,7 +227,7 @@ function settings(show=true,opener=document.activeElement){
 }
 document.addEventListener('click',async e=>{if(e.target.matches?.('[data-task][aria-disabled="true"]')){e.preventDefault();return}const button=e.target.closest('button');if(!button||button.disabled||button.getAttribute('aria-disabled')==='true')return;if(button.dataset.tab){tab(button.dataset.tab);return}if(button.dataset.file){act('openFile',{id:button.dataset.file});return}if(button.dataset.agent){act('openAgent',{id:button.dataset.agent});return}if(button.dataset.event){act('openEvent',{id:button.dataset.event,meeting:button.dataset.meeting==='true'});return}if(button.dataset.ddayOpen){openDdayManager();return}if(button.dataset.ddayEdit){openDdayManager(button.dataset.ddayEdit);return}if(button.dataset.ddayDelete){$(`[data-dday-confirm="${button.dataset.ddayDelete}"]`).hidden=false;return}if(button.dataset.ddayDeleteCancel){$(`[data-dday-confirm="${button.dataset.ddayDeleteCancel}"]`).hidden=true;return}if(button.dataset.ddayAction){await handleDdayAction(button);return}if(button.dataset.action){button.dataset.action==='settings'?settings(true,button):act(button.dataset.action);return}if(button.id==='all-tasks'){showAllTasks=!showAllTasks;render();return}if(button.dataset.textSize){act('textSize',{value:button.dataset.textSize});return}if(button.dataset.theme){const theme=button.dataset.theme;document.body.dataset.theme=theme;act('theme',{value:theme});return}if(button.dataset.source){fileSource=button.dataset.source;$$('#file-filters button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));renderFiles();return}if(button.dataset.provider){agentProvider=button.dataset.provider;$$('#agent-filters button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));renderAgents()}});
 document.addEventListener('change',async e=>{if(e.target.id==='calendar-filter'){calendarFilter=e.target.value;renderCalendar();return}if(e.target.matches('[data-task]')){const id=e.target.dataset.task,item=state.tasks.find(t=>t.id===id);if(state.refreshing||busyTasks.has(id)||['pending','unknown'].includes(item?.mutationState)){e.preventDefault?.();e.target.checked=Boolean(item?.completed);return}busyTasks.add(id);e.target.setAttribute('aria-disabled','true');await act('completeTask',{id,value:e.target.checked});busyTasks.delete(id);render()}if(e.target.id==='launch-login'&&window.orbitPlatform.launchAtLoginSupported(state)){await act('launchAtLogin',{value:e.target.checked});renderSettings()}});
-$('#file-search').addEventListener('input',renderFiles);$('#settings-button').onclick=()=>settings(true,$('#settings-button'));$('#settings-close').onclick=()=>settings(false);$('#dday-close').onclick=closeDdayManager;$('#dday-cancel').onclick=resetDdayForm;$('#dday-archived-toggle').onclick=()=>{showArchivedDdays=!showArchivedDdays;renderDdayManager()};$('#dday-form').addEventListener('submit',submitDday);$('#refresh').onclick=()=>{if(!state.refreshing)act('refresh')};$('#pin').onclick=()=>act('pin',{value:!state.pinned});$('#search-shortcut').onclick=()=>{tab('files');$('#file-search').focus()};
+$('#file-search').addEventListener('input',renderFiles);$('#settings-button').onclick=()=>settings(true,$('#settings-button'));$('#settings-close').onclick=()=>settings(false);$('#dday-close').onclick=closeDdayManager;$('#dday-cancel').onclick=resetDdayForm;$('#dday-archived-toggle').onclick=()=>{showArchivedDdays=!showArchivedDdays;renderDdayManager()};$('#dday-form').addEventListener('submit',submitDday);$('#task-form').addEventListener('submit',submitTask);$('#refresh').onclick=()=>{if(!state.refreshing)act('refresh')};$('#pin').onclick=()=>act('pin',{value:!state.pinned});$('#search-shortcut').onclick=()=>{tab('files');$('#file-search').focus()};
 $('#auto-update').onchange=async event=>{await act('autoUpdate',{value:event.target.checked});renderUpdate()};
 $('#check-update').onclick=()=>act('checkUpdate');
 $('#restart-update').onclick=()=>act('restartUpdate');
