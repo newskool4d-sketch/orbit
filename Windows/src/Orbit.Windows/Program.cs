@@ -127,11 +127,17 @@ internal sealed class OrbitWindow : Window
         SystemEvents.PowerModeChanged+=OnPowerModeChanged;
     }
     static System.Drawing.Size SystemInformationIconSize()=>Forms.SystemInformation.SmallIconSize;
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window,int command);
     public void ShowPanel()
     {
         showRequests++;
         var area=SystemParameters.WorkArea;Width=Math.Min(560,area.Width);Height=Math.Min(700,area.Height);
-        Left=area.Right-Width-8;Top=Math.Max(area.Top,area.Bottom-Height-8);Show();Activate();if(ready)Publish();
+        Left=area.Right-Width-8;Top=Math.Max(area.Top,area.Bottom-Height-8);Show();
+        // Neither Show() nor WindowState undoes a minimize that Windows or another program applied (Win+D, a click on the
+        // minimized title bar), which leaves a title-bar stub or no panel at all, so ask Windows to restore it.
+        var handle=new System.Windows.Interop.WindowInteropHelper(this).Handle;if(IsIconic(handle))ShowWindow(handle,9);
+        Activate();if(ready)Publish();
     }
     async Task Initialize()
     {
