@@ -214,7 +214,8 @@ nav,
 
 #task-form[hidden] { display: none; }
 
-#task-form input {
+#task-form input,
+#event-form input {
   min-width: 0;
   padding: 7px 12px;
   border: 1px solid var(--line);
@@ -225,7 +226,8 @@ nav,
   transition: border-color .16s ease;
 }
 
-#task-form input:focus { border-color: var(--accent); }
+#task-form input:focus,
+#event-form input:focus { border-color: var(--accent); }
 
 #task-title { flex: 1; }
 

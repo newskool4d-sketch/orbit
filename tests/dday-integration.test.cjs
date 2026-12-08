@@ -342,6 +342,47 @@ test('task add sends one trimmed write, clears on success, and keeps input on fa
   assert.match(f.get('#toast').textContent, /다시 시도/);
 });
 
+test('event form needs the host capability, a Google connection, and the write grant', () => {
+  const f = fixture(), shown = () => [f.get('#event-form').hidden, f.get('#event-reconnect').hidden];
+  assert.deepEqual(shown(), [true, true]);
+  f.snapshot({ capabilities: { addEvent: true }, settings: { googleConnected: true } });
+  assert.deepEqual(shown(), [true, false]);
+  f.snapshot({ capabilities: { addEvent: true }, settings: { googleConnected: true, googleCalendarWrite: true } });
+  assert.deepEqual(shown(), [false, true]);
+  f.snapshot({ settings: { googleConnected: true, googleCalendarWrite: true } });
+  assert.deepEqual(shown(), [true, true]);
+});
+
+test('event add rejects bad times, sends one write, defaults to today, and keeps input on failure', async () => {
+  const f = fixture(), submit = () => f.get('#event-form').listeners.submit({ preventDefault() {} });
+  const writes = () => f.calls.filter(call => call.action === 'addEvent');
+  const ids = ['#event-title', '#event-date', '#event-start', '#event-end'];
+  const fill = (...values) => ids.forEach((id, index) => { f.get(id).value = values[index]; });
+  f.snapshot({ capabilities: { addEvent: true }, settings: { googleConnected: true, googleCalendarWrite: true } });
+  for (const invalid of [['', '2030-01-02', '', ''], ['fixture', '2027-02-29', '', ''],
+    ['fixture', '2030-01-02', '', '10:00'], ['fixture', '2030-01-02', '10:00', '10:00']]) {
+    fill(...invalid); await submit();
+  }
+  assert.equal(writes().length, 0);
+  fill(' fixture ', '2030-01-02', '09:00', '10:30');
+  const saving = submit(), repeated = submit();
+  assert.equal(writes().length, 1);
+  assert.equal(f.get('#event-add').disabled, true);
+  const { action, request, ...args } = writes()[0];
+  assert.deepEqual(args, { title: 'fixture', date: '2030-01-02', start: '09:00', end: '10:30' });
+  f.context.window.orbit.receive({ kind: 'reply', request });
+  await saving; await repeated;
+  assert.deepEqual(ids.map(id => f.get(id).value), ['', '', '', '']);
+  assert.equal(f.get('#event-add').disabled, false);
+  fill('kept', '', '', '');
+  const failing = submit(), second = writes()[1];
+  assert.deepEqual([second.date, second.start, second.end], [f.context.dayKey(), '', '']);
+  f.context.window.orbit.receive({ kind: 'reply', request: second.request, error: 'fixture' });
+  await failing;
+  assert.equal(f.get('#event-title').value, 'kept');
+  assert.match(f.get('#toast').textContent, /다시 시도/);
+});
+
 test('calendar dates stay one day apart through DST and use the local date across the date line', () => {
   const declarations = source.split('\n').filter(line => /^function (dayKey|dayOrdinal|ddayDelta)\(/.test(line)).join('\n');
   for (const [zone, expected] of [['America/New_York', '2026-03-07'], ['Pacific/Kiritimati', '2026-03-08'], ['Pacific/Honolulu', '2026-03-07']]) {

@@ -35,6 +35,9 @@ internal sealed class Google : IDisposable
     public bool Authorizing=>auth!=null;
     public bool Configured=>secrets.Get("clientId")!=null;
     public bool Connected=>secrets.Get("refresh")!=null;
+    // Event creation is an optional grant: sign-ins made before it existed, or that declined it, stay read-only.
+    internal const string CalendarWriteScope="https://www.googleapis.com/auth/calendar.events.owned";
+    public bool CalendarWritable=>Connected&&secrets.Get("calendarWrite")!=null;
     public Google(ISecrets? store=null,HttpMessageHandler? handler=null) {
         secrets=new(store??new Credentials());
         http=new(handler??new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(20)};
@@ -51,7 +54,7 @@ internal sealed class Google : IDisposable
     public void Cancel()=>auth?.Cancel();
     public async Task Disconnect() {
         Cancel();await gate.WaitAsync();
-        try{var values=secrets.Values();foreach(var key in new[]{"access","refresh","expiry"})values.Remove(key);secrets.Replace(values);Clear();secrets.RetryCleanup();}
+        try{var values=secrets.Values();foreach(var key in new[]{"access","refresh","expiry","calendarWrite"})values.Remove(key);secrets.Replace(values);Clear();secrets.RetryCleanup();}
         finally{gate.Release();}
     }
     public async Task Connect(Action changed) {
@@ -64,7 +67,7 @@ internal sealed class Google : IDisposable
             var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
             try {
                 var port=((IPEndPoint)listener.LocalEndpoint).Port;var redirect=$"http://127.0.0.1:{port}/callback";
-                var q=new Dictionary<string,string>{{"client_id",secrets.Get("clientId")!},{"redirect_uri",redirect},{"response_type","code"},{"scope","https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/tasks"},{"access_type","offline"},{"prompt","consent"},{"state",state},{"code_challenge",OAuthPolicy.Challenge(verifier)},{"code_challenge_method","S256"}};
+                var q=new Dictionary<string,string>{{"client_id",secrets.Get("clientId")!},{"redirect_uri",redirect},{"response_type","code"},{"scope","https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/tasks "+CalendarWriteScope},{"access_type","offline"},{"prompt","consent"},{"state",state},{"code_challenge",OAuthPolicy.Challenge(verifier)},{"code_challenge_method","S256"}};
                 Open("https://accounts.google.com/o/oauth2/v2/auth?"+string.Join("&",q.Select(p=>Uri.EscapeDataString(p.Key)+"="+Uri.EscapeDataString(p.Value))));
                 string? code=null;
                 while(code==null) {
@@ -105,10 +108,11 @@ internal sealed class Google : IDisposable
         }
         return JsonNode.Parse(await response.Content.ReadAsStringAsync(ct)) as JsonObject??throw new InvalidDataException();
     }
-    void SaveTokens(JsonObject tokens,bool fresh) {
+    internal void SaveTokens(JsonObject tokens,bool fresh) {
         var values=secrets.Values();var refresh=S(tokens["refresh_token"]);var access=S(tokens["access_token"]);
         if(access.Length==0||fresh&&refresh.Length==0)throw new InvalidOperationException("Google 토큰 응답이 불완전합니다.");
         values["access"]=access;if(refresh.Length>0)values["refresh"]=refresh;
+        if(fresh){if(S(tokens["scope"]).Split(' ').Contains(CalendarWriteScope))values["calendarWrite"]="1";else values.Remove("calendarWrite");}
         values["expiry"]=(DateTimeOffset.UtcNow.ToUnixTimeSeconds()+(tokens["expires_in"]?.GetValue<int>()??3600)).ToString(System.Globalization.CultureInfo.InvariantCulture);
         secrets.Replace(values);
     }
@@ -241,6 +245,35 @@ internal sealed class Google : IDisposable
             catch{TasksError=SyncError;}
             finally{changed();}
             if(!saved)throw new InvalidOperationException("할 일 추가를 확인하지 못했습니다. 목록에 없으면 다시 시도하세요.");
+        }finally{gate.Release();}
+    }
+    internal static (JsonObject Start,JsonObject End) EventTimes(string date,string start,string end) {
+        var day=DateOnly.ParseExact(date,"yyyy-MM-dd",CultureInfo.InvariantCulture);
+        // An all-day event ends on the following date because Google treats the end as exclusive.
+        if(start.Length==0)return (new JsonObject{["date"]=date},new JsonObject{["date"]=day.AddDays(1).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)});
+        static JsonObject At(DateTime local)=>new JsonObject{["dateTime"]=new DateTimeOffset(local,TimeZoneInfo.Local.GetUtcOffset(local)).ToString("yyyy-MM-dd'T'HH:mm:sszzz",CultureInfo.InvariantCulture)};
+        var begin=day.ToDateTime(TimeOnly.ParseExact(start,"HH:mm",CultureInfo.InvariantCulture));
+        return (At(begin),At(end.Length==0?begin.AddHours(1):day.ToDateTime(TimeOnly.ParseExact(end,"HH:mm",CultureInfo.InvariantCulture))));
+    }
+    // Adds to the primary calendar under a client-chosen id, so a lost response is settled by
+    // reading that id back instead of posting again, which could duplicate the event.
+    public async Task AddEvent(string title,string date,string start,string end,Action changed) {
+        if(Authorizing)throw new InvalidOperationException("로그인 중에는 변경할 수 없습니다.");
+        await gate.WaitAsync();
+        try {
+            if(reauthRequired)throw new GoogleReauthRequiredException();
+            if(!CalendarWritable)throw new InvalidOperationException("일정을 추가하려면 Google을 다시 연결하세요.");
+            var id=Guid.NewGuid().ToString("N");var times=EventTimes(date,start,end);
+            var body=new JsonObject{["id"]=id,["summary"]=title.Trim(),["start"]=times.Start,["end"]=times.End};
+            const string path="calendar/v3/calendars/primary/events";var saved=false;
+            try{saved=S((await Api(path,HttpMethod.Post,body))["id"]).Length>0;}
+            catch(GoogleReauthRequiredException){throw;}
+            catch{try{saved=S((await Api(path+"/"+id))["id"])==id;}catch(GoogleReauthRequiredException){throw;}catch{}}
+            try{await RefreshCalendar();CalendarUpdated=DateTimeOffset.UtcNow.ToUnixTimeSeconds();CalendarError=null;}
+            catch(GoogleReauthRequiredException){CalendarError=ReauthError;}
+            catch{CalendarError=SyncError;}
+            finally{changed();}
+            if(!saved)throw new InvalidOperationException("일정 추가를 확인하지 못했습니다. 캘린더에 없으면 다시 시도하세요.");
         }finally{gate.Release();}
     }
     public static void Open(string url) {
