@@ -13,6 +13,15 @@ try {
     Copy-Item -LiteralPath (Join-Path $OrbitWindowsRoot 'THIRD-PARTY-NOTICES.md') -Destination $OrbitRelease
     Copy-Item -LiteralPath (Join-Path $OrbitWindowsRoot 'VERIFICATION.md') -Destination $OrbitRelease
     Copy-Item -LiteralPath (Join-Path $OrbitWindowsRoot 'licenses') -Destination $OrbitRelease -Recurse
+    # Published files must not name the builder: source and PDB paths once embedded the Windows user folder.
+    $privateNames=@($env:USERNAME,(Split-Path $env:USERPROFILE -Leaf))|Where-Object{$_ -and $_.Length -ge 3}|Select-Object -Unique
+    $latin1=[Text.Encoding]::Latin1
+    $needles=foreach($name in $privateNames){$latin1.GetString([Text.Encoding]::UTF8.GetBytes($name));$latin1.GetString([Text.Encoding]::Unicode.GetBytes($name))}
+    $leaks=foreach($file in Get-ChildItem -LiteralPath $OrbitRelease -File -Recurse){
+        $text=$latin1.GetString([IO.File]::ReadAllBytes($file.FullName))
+        if($needles|Where-Object{$text.Contains($_,[StringComparison]::Ordinal)}){$file.FullName.Substring($OrbitRelease.Length+1)}
+    }
+    if($leaks){throw "Package files contain the local user name: $($leaks -join ', ')"}
     $identityRoots=@((Join-Path $OrbitRepoRoot 'Resources'),(Join-Path $OrbitWindowsRoot 'src/Orbit.Windows'),(Join-Path $OrbitWindowsRoot 'scripts'))
     $identityLines=foreach($root in $identityRoots){
         Get-ChildItem -LiteralPath $root -File -Recurse |
