@@ -150,5 +150,8 @@ test('Both native hosts expose D-day capability and preserve corrupt local store
   assert.match(windowsHost, /case "addTask"/);
   assert.match(windowsHost, /\["addTask"\]=true/);
   assert.equal(/"addTask": true/.test(macHost), /case "addTask"/.test(macHost));
+  assert.match(windowsHost, /case "addEvent"/);
+  assert.match(windowsHost, /\["addEvent"\]=true/);
+  assert.equal(/"addEvent": true/.test(macHost), /case "addEvent"/.test(macHost));
   assert.match(macHost, /"dday": true/);
 });

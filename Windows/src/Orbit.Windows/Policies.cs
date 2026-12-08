@@ -16,7 +16,7 @@ internal static class BridgePolicy
         ["checkUpdate"]=[], ["restartUpdate"]=[], ["autoUpdate"]=["value"],
         ["theme"]=["value"], ["textSize"]=["value"], ["pin"]=["value"], ["openFile"]=["id"],
         ["openAgent"]=["id","mode"], ["openEvent"]=["id","meeting"],
-        ["completeTask"]=["id","value"], ["addTask"]=["title","due"], ["openCalendar"]=[], ["openTasks"]=[],
+        ["completeTask"]=["id","value"], ["addTask"]=["title","due"], ["addEvent"]=["title","date","start","end"], ["openCalendar"]=[], ["openTasks"]=[],
         ["addDday"]=["title","targetDate","pinned"],
         ["updateDday"]=["id","title","targetDate","pinned"],
         ["archiveDday"]=["id","value"], ["deleteDday"]=["id"],
@@ -62,6 +62,17 @@ internal static class BridgePolicy
                 if (!root.TryGetProperty("title",out var title) || title.ValueKind!=JsonValueKind.String || title.GetString() is not string titleValue || titleValue.Trim().Length is <1 or >1024 || titleValue.Any(char.IsControl)) return false;
                 if (!root.TryGetProperty("due",out var due) || due.ValueKind!=JsonValueKind.String) return false;
                 if (due.GetString()!.Length>0) try { DdayStore.ValidDate(due.GetString()!); } catch (InvalidOperationException) { return false; }
+            }
+            if (a.GetString()=="addEvent")
+            {
+                // start empty means all day; end needs a start and must be later on the same day.
+                if (!root.TryGetProperty("title",out var title) || title.ValueKind!=JsonValueKind.String || title.GetString() is not string titleValue || titleValue.Trim().Length is <1 or >1024 || titleValue.Any(char.IsControl)) return false;
+                foreach (var name in new[]{"date","start","end"}) if (!root.TryGetProperty(name,out var text) || text.ValueKind!=JsonValueKind.String) return false;
+                var date=root.GetProperty("date").GetString()!; var start=root.GetProperty("start").GetString()!; var end=root.GetProperty("end").GetString()!;
+                try { DdayStore.ValidDate(date); } catch (InvalidOperationException) { return false; }
+                if (string.CompareOrdinal(date,"9999-01-01")>=0) return false;
+                foreach (var clock in new[]{start,end}) if (clock.Length>0 && (clock.Length!=5 || !TimeOnly.TryParseExact(clock,"HH:mm",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _))) return false;
+                if (end.Length>0 && (start.Length==0 || string.CompareOrdinal(end,start)<=0)) return false;
             }
             message = root.Clone(); return true;
         } catch (JsonException) { return false; }

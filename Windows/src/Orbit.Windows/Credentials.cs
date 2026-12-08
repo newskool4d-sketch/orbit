@@ -48,7 +48,7 @@ internal sealed class Credentials : ISecrets
 }
 internal sealed class SecretSession(ISecrets store)
 {
-    internal static readonly string[] Keys=["clientId","clientSecret","access","refresh","expiry"];
+    internal static readonly string[] Keys=["clientId","clientSecret","access","refresh","expiry","calendarWrite"];
     public string? Get(string field) {var a=store.Read("active");return a==null?null:store.Read(a+"/"+field);}
     public Dictionary<string,string> Values() {var d=new Dictionary<string,string>();foreach(var key in Keys)if(Get(key) is string value)d[key]=value;return d;}
     static void UnderLock(Action action) {

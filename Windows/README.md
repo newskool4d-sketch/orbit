@@ -25,13 +25,13 @@ Windows 11 x64에서 원본 Orbit UI를 실행하는 WPF/WebView2 호스트입�
 - Google 연결 없이 사용하는 중요 날짜(D-day) 직접 등록, 편집, 중요 표시, 보관, 삭제와 로컬 저장.
 - Drive/Obsidian 파일 메타데이터, Claude Code 로컬 기록, Codex SQLite 최근 작업의 제한된 읽기.
 - Codex/Claude 설치 앱 열기. 기존 대화의 정확한 재개 및 같은 프로젝트 새 작업 생성은 구현하지 않았으며 카드에 작업 직접 선택을 안내합니다.
-- Google OAuth PKCE, Calendar 조회, Tasks 조회·추가(기본 목록)·완료·다시 열기 코드. 인증 정보는 Windows Credential Manager에 보관합니다.
+- Google OAuth PKCE, Calendar 조회·일정 추가(기본 캘린더), Tasks 조회·추가(기본 목록)·완료·다시 열기 코드. 인증 정보는 Windows Credential Manager에 보관합니다.
 - Tasks 처리 중·결과 불명 상태의 중복 조작 차단과 오류 표시.
 
 Google 실제 계정 연동은 아직 미검증입니다. 클라이언트 파일 가져오기만으로 실제 API 검증이 완료되지는 않습니다.
 
 ## Google 설정
-Google Cloud 프로젝트에서 Calendar API와 Tasks API 및 OAuth 동의 화면을 준비하고 Desktop 유형 OAuth 클라이언트 JSON을 발급받습니다. 설정에서 JSON을 가져오고 연결을 누른 뒤 시스템 브라우저에서 동의합니다. Calendar 읽기 및 Tasks 권한을 요청합니다. JSON 내용이나 토큰을 채팅에 붙이지 마세요.
+Google Cloud 프로젝트에서 Calendar API와 Tasks API 및 OAuth 동의 화면을 준비하고 Desktop 유형 OAuth 클라이언트 JSON을 발급받습니다. 설정에서 JSON을 가져오고 연결을 누른 뒤 시스템 브라우저에서 동의합니다. Calendar 읽기, 본인 소유 캘린더의 일정 쓰기(`calendar.events.owned`, 선택), Tasks 권한을 요청합니다. 일정 추가 기능 이전에 연결했거나 일정 쓰기를 허용하지 않은 연결은 조회만 동작하며, 설정에서 다시 연결하면 일정 추가를 쓸 수 있습니다. JSON 내용이나 토큰을 채팅에 붙이지 마세요.
 
 실제 Tasks 완료·다시 열기 검증은 사용자가 지정한 시험 항목으로만 수행합니다. 연결 해제는 Orbit의 저장 자격증명을 제거하며 Google 계정 전체 권한 철회는 Google 계정 설정에서 별도로 관리합니다.
 

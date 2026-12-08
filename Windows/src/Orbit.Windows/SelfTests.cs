@@ -24,6 +24,7 @@ internal sealed class FakeHttp : HttpMessageHandler
 {
     public bool LosePatch,FailGet,RejectPatch,LosePatchWithoutWrite,IncludeCalendar,FailCalendar,FailTasks,LosePost,RejectPost;
     public int Posts;public string LastPostPath="";
+    public bool LoseEventPost,EventStored;public int EventPosts,EventReads;
     public int Patches,TaskReads;public string LastBody="",Status="needsAction",CalendarEvents="{\"items\":[]}";
     public string? TokenError,TaskRows;public int TokenRequests;
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
@@ -38,6 +39,15 @@ internal sealed class FakeHttp : HttpMessageHandler
         if(path.EndsWith("/calendarList")) {
             if(FailCalendar)return new(HttpStatusCode.Forbidden){Content=new StringContent("{}")};
             json=IncludeCalendar?"{\"items\":[{\"id\":\"calendar\",\"summary\":\"fixture\",\"selected\":true}]}":"{\"items\":[]}";
+        }
+        else if(request.Method==HttpMethod.Post&&path.EndsWith("/events")) {
+            EventPosts++;LastPostPath=path;LastBody=await request.Content!.ReadAsStringAsync(ct);
+            if(LoseEventPost)throw new HttpRequestException("fixture");
+            json="{\"id\":\"created\"}";
+        }
+        else if(path.Contains("/events/")) {
+            EventReads++;if(!EventStored)return new(HttpStatusCode.NotFound){Content=new StringContent("{}")};
+            json="{\"id\":\""+path[(path.LastIndexOf('/')+1)..]+"\"}";
         }
         else if(path.EndsWith("/events"))json=CalendarEvents;
         else if(path.EndsWith("/users/@me/lists")) {
@@ -81,6 +91,10 @@ internal static class SelfTests
             Check(BridgePolicy.Validate("{\"action\":\"addTask\",\"request\":\"1\",\"title\":\"fixture\",\"due\":\"2028-02-29\"}",out _)&&BridgePolicy.Validate("{\"action\":\"addTask\",\"request\":\"1\",\"title\":\"fixture\",\"due\":\"\"}",out _),"valid-task-message");
             foreach(var bad in new[]{"{\"action\":\"addTask\",\"request\":\"1\",\"title\":\"fixture\"}","{\"action\":\"addTask\",\"request\":\"1\",\"title\":\" \",\"due\":\"\"}","{\"action\":\"addTask\",\"request\":\"1\",\"title\":\"fixture\",\"due\":\"2027-02-29\"}","{\"action\":\"addTask\",\"request\":\"1\",\"title\":\"fixture\",\"due\":\"\",\"list\":\"x\"}","{\"action\":\"addTask\",\"request\":\"1\",\"title\":\""+new string('x',1025)+"\",\"due\":\"\"}"})
                 Check(!BridgePolicy.Validate(bad,out _),"invalid-task-message");
+            foreach(var good in new[]{"{\"action\":\"addEvent\",\"request\":\"1\",\"title\":\"fixture\",\"date\":\"2030-01-02\",\"start\":\"\",\"end\":\"\"}","{\"action\":\"addEvent\",\"request\":\"1\",\"title\":\"fixture\",\"date\":\"2030-01-02\",\"start\":\"09:00\",\"end\":\"\"}","{\"action\":\"addEvent\",\"request\":\"1\",\"title\":\"fixture\",\"date\":\"2030-01-02\",\"start\":\"09:00\",\"end\":\"10:30\"}"})
+                Check(BridgePolicy.Validate(good,out _),"valid-event-message");
+            foreach(var bad in new[]{"{\"action\":\"addEvent\",\"request\":\"1\",\"title\":\"fixture\",\"date\":\"2030-01-02\",\"start\":\"\"}","{\"action\":\"addEvent\",\"request\":\"1\",\"title\":\"fixture\",\"date\":\"2030-01-02\",\"start\":\"\",\"end\":\"10:00\"}","{\"action\":\"addEvent\",\"request\":\"1\",\"title\":\"fixture\",\"date\":\"2030-01-02\",\"start\":\"10:00\",\"end\":\"10:00\"}","{\"action\":\"addEvent\",\"request\":\"1\",\"title\":\"fixture\",\"date\":\"2030-01-02\",\"start\":\"24:00\",\"end\":\"\"}","{\"action\":\"addEvent\",\"request\":\"1\",\"title\":\"fixture\",\"date\":\"2030-01-02\",\"start\":\"9:00\",\"end\":\"\"}","{\"action\":\"addEvent\",\"request\":\"1\",\"title\":\"fixture\",\"date\":\"2027-02-29\",\"start\":\"\",\"end\":\"\"}","{\"action\":\"addEvent\",\"request\":\"1\",\"title\":\"fixture\",\"date\":\"9999-12-31\",\"start\":\"\",\"end\":\"\"}","{\"action\":\"addEvent\",\"request\":\"1\",\"title\":\" \",\"date\":\"2030-01-02\",\"start\":\"\",\"end\":\"\"}"})
+                Check(!BridgePolicy.Validate(bad,out _),"invalid-event-message");
             Check(!BridgePolicy.Validate(new string('x',65537),out _),"message-size");
             Check(OAuthPolicy.Challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")=="E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM","pkce-vector");
             bool rejected=false;try{OAuthPolicy.Parameters("?state=a&state=b");}catch(InvalidDataException){rejected=true;}Check(rejected,"duplicate-state");
@@ -131,6 +145,25 @@ internal static class SelfTests
                 Check(unconfirmed&&fake.Posts==posts+1&&fake.TaskReads==reads+1,lost?"task-add-lost-response-rereads-without-retry":"task-add-rejection-reported");
             }
             fake.LosePost=fake.RejectPost=false;
+            var readOnly=false;try{await google.AddEvent("fixture","2030-01-02","","",()=>{});}catch(InvalidOperationException){readOnly=true;}
+            Check(readOnly&&!google.CalendarWritable&&fake.EventPosts==0,"event-add-requires-write-grant");
+            google.SaveTokens(new JsonObject{["access_token"]="fixture",["refresh_token"]="fixture",["scope"]="https://www.googleapis.com/auth/calendar.readonly "+Google.CalendarWriteScope},true);
+            Check(google.CalendarWritable,"event-write-grant-recorded");
+            await google.AddEvent(" fixture ","2030-01-02","","",()=>{});
+            var allDay=JsonNode.Parse(fake.LastBody)!;
+            Check(fake.EventPosts==1&&fake.LastPostPath.EndsWith("/calendars/primary/events")&&allDay["id"]!.ToString().Length==32&&allDay["summary"]!.ToString()=="fixture"&&allDay["start"]!["date"]!.ToString()=="2030-01-02"&&allDay["end"]!["date"]!.ToString()=="2030-01-03","event-add-all-day-primary");
+            await google.AddEvent("fixture","2030-01-02","23:30","",()=>{});
+            var timed=JsonNode.Parse(fake.LastBody)!;
+            Check(timed["start"]!["dateTime"]!.ToString().StartsWith("2030-01-02T23:30:00")&&timed["start"]!["dateTime"]!.ToString().Length==25&&timed["end"]!["dateTime"]!.ToString().StartsWith("2030-01-03T00:30:00"),"event-add-default-hour-with-offset");
+            var span=Google.EventTimes("2030-01-02","09:00","10:30");
+            Check(span.Start["dateTime"]!.ToString().StartsWith("2030-01-02T09:00:00")&&span.End["dateTime"]!.ToString().StartsWith("2030-01-02T10:30:00"),"event-add-explicit-end");
+            fake.LoseEventPost=fake.EventStored=true;var eventPosts=fake.EventPosts;await google.AddEvent("fixture","2030-01-02","","",()=>{});
+            Check(fake.EventPosts==eventPosts+1&&fake.EventReads==1,"event-add-lost-response-confirmed-by-id");
+            fake.EventStored=false;var unsettled=false;try{await google.AddEvent("fixture","2030-01-02","","",()=>{});}catch(InvalidOperationException){unsettled=true;}
+            Check(unsettled&&fake.EventPosts==eventPosts+2&&fake.EventReads==2,"event-add-unconfirmed-without-retry");
+            fake.LoseEventPost=false;
+            google.SaveTokens(new JsonObject{["access_token"]="fixture",["refresh_token"]="fixture",["scope"]="https://www.googleapis.com/auth/calendar.readonly"},true);
+            Check(google.Connected&&!google.CalendarWritable,"event-write-grant-cleared-when-declined");
             await GoogleRegressionTests(store);
             Check(!PathPolicy.Https("file:///fixture")&&!PathPolicy.Https("https://user:pass@example.com"),"external-link-policy");
 
