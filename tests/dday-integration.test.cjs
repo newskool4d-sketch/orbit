@@ -369,7 +369,7 @@ test('event add rejects bad times, sends one write, defaults to today, and keeps
   assert.equal(writes().length, 1);
   assert.equal(f.get('#event-add').disabled, true);
   const { action, request, ...args } = writes()[0];
-  assert.deepEqual(args, { title: 'fixture', date: '2030-01-02', start: '09:00', end: '10:30' });
+  assert.deepEqual(args, { title: 'fixture', date: '2030-01-02', start: '09:00', end: '10:30', calendar: '' });
   f.context.window.orbit.receive({ kind: 'reply', request });
   await saving; await repeated;
   assert.deepEqual(ids.map(id => f.get(id).value), ['', '', '', '']);
@@ -381,6 +381,35 @@ test('event add rejects bad times, sends one write, defaults to today, and keeps
   await failing;
   assert.equal(f.get('#event-title').value, 'kept');
   assert.match(f.get('#toast').textContent, /다시 시도/);
+});
+
+test('event calendar choice appears with two targets, follows the selection, and resets when it disappears', async () => {
+  const f = fixture(), submit = () => f.get('#event-form').listeners.submit({ preventDefault() {} });
+  const writes = () => f.calls.filter(call => call.action === 'addEvent');
+  const show = calendars => f.snapshot({ capabilities: { addEvent: true }, calendars,
+    settings: { googleConnected: true, googleCalendarWrite: true } });
+  const main = { id: 'a', name: '<main>', primary: true }, second = { id: 'b', name: 'second', primary: false };
+  show([main]);
+  assert.equal(f.get('#event-calendar-field').hidden, true);
+  f.get('#event-title').value = 'fixture';
+  const first = submit();
+  assert.equal(writes()[0].calendar, '');
+  f.context.window.orbit.receive({ kind: 'reply', request: writes()[0].request });
+  await first;
+  show([main, second]);
+  assert.equal(f.get('#event-calendar-field').hidden, false);
+  assert.match(f.get('#event-calendar').innerHTML, /&lt;main&gt; \(기본\)/);
+  assert.equal(f.get('#event-calendar').value, 'a');
+  await f.listeners.change[0]({ target: { id: 'event-calendar', value: 'b', matches: () => false } });
+  show([main, second]);
+  assert.equal(f.get('#event-calendar').value, 'b');
+  f.get('#event-title').value = 'fixture';
+  const chosen = submit();
+  assert.equal(writes()[1].calendar, 'b');
+  f.context.window.orbit.receive({ kind: 'reply', request: writes()[1].request });
+  await chosen;
+  show([main, { id: 'c', name: 'third', primary: false }]);
+  assert.equal(f.get('#event-calendar').value, 'a');
 });
 
 test('calendar dates stay one day apart through DST and use the local date across the date line', () => {

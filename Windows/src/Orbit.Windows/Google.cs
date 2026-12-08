@@ -21,8 +21,10 @@ internal sealed class Google : IDisposable
     CancellationTokenSource? auth;
     readonly Dictionary<string,(string List,string Task)> ids=new();
     readonly Dictionary<(string Calendar,string Event),string> eventIds=new();
+    readonly Dictionary<string,string> calendarIds=new();
     internal readonly Dictionary<string,(string Link,string Meeting)> EventMap=new();
     public List<JsonObject> Events {get;private set;}=[];
+    public List<JsonObject> Calendars {get;private set;}=[];
     public List<JsonObject> Tasks {get;private set;}=[];
     public string? CalendarError {get;private set;}
     public string? TasksError {get;private set;}
@@ -43,7 +45,7 @@ internal sealed class Google : IDisposable
         http=new(handler??new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(20)};
     }
     static string S(JsonNode? n)=>n is JsonValue v&&v.TryGetValue<string>(out var s)?s:"";
-    void Clear(){Events=[];Tasks=[];ids.Clear();eventIds.Clear();EventMap.Clear();CalendarUpdated=TasksUpdated=0;CalendarError=TasksError=null;reauthRequired=false;}
+    void Clear(){Events=[];Tasks=[];Calendars=[];ids.Clear();eventIds.Clear();calendarIds.Clear();EventMap.Clear();CalendarUpdated=TasksUpdated=0;CalendarError=TasksError=null;reauthRequired=false;}
     public async Task Import(string path) {
         if(new FileInfo(path).Length>65536)throw new InvalidOperationException("OAuth JSON 파일 크기를 확인하세요.");
         var c=JsonNode.Parse(await File.ReadAllTextAsync(path))?["installed"];
@@ -173,7 +175,15 @@ internal sealed class Google : IDisposable
     async Task RefreshCalendar()
     {
         var events=new List<JsonObject>();var links=new Dictionary<string,(string,string)>();var nextEventIds=new Dictionary<(string,string),string>();
-        foreach(var calendar in (await Pages("calendar/v3/users/me/calendarList")).Where(c=>c["selected"]?.GetValue<bool>()==true)) {
+        var listed=await Pages("calendar/v3/users/me/calendarList");
+        // Event targets: calendars this account manages that Google Calendar shows, plus the primary one. Google does not
+        // document how the events.owned grant maps to accessRole, so a refused calendar surfaces as a failed add.
+        var targets=new List<JsonObject>();var nextCalendarIds=new Dictionary<string,string>();
+        foreach(var entry in listed.Where(c=>S(c["accessRole"])=="owner"&&(c["selected"]?.GetValue<bool>()==true||c["primary"]?.GetValue<bool>()==true))) {
+            var real=S(entry["id"]);var id=calendarIds.FirstOrDefault(p=>p.Value==real).Key??Guid.NewGuid().ToString("N");nextCalendarIds[id]=real;
+            targets.Add(new(){["id"]=id,["name"]=S(entry["summary"]),["primary"]=entry["primary"]?.GetValue<bool>()==true});
+        }
+        foreach(var calendar in listed.Where(c=>c["selected"]?.GetValue<bool>()==true)) {
             var start=Uri.EscapeDataString(new DateTimeOffset(DateTime.Today).ToString("o"));var end=Uri.EscapeDataString(new DateTimeOffset(DateTime.Today.AddDays(7)).ToString("o"));
             foreach(var e in await Pages($"calendar/v3/calendars/{Uri.EscapeDataString(S(calendar["id"]))}/events?singleEvents=true&orderBy=startTime&timeMin={start}&timeMax={end}")) {
                 if(S(e["status"])=="cancelled")continue;
@@ -191,6 +201,8 @@ internal sealed class Google : IDisposable
         }
         Events=events.OrderBy(e=>e["start"]!.GetValue<double>()).ToList();
         eventIds.Clear();foreach(var (key,id) in nextEventIds)eventIds[key]=id;
+        Calendars=targets.OrderByDescending(c=>c["primary"]!.GetValue<bool>()).ThenBy(c=>S(c["name"]),StringComparer.Ordinal).ToList();
+        calendarIds.Clear();foreach(var (id,real) in nextCalendarIds)calendarIds[id]=real;
         EventMap.Clear();foreach(var (id,link) in links)EventMap[id]=link;
     }
     async Task RefreshTasks()
@@ -255,9 +267,9 @@ internal sealed class Google : IDisposable
         var begin=day.ToDateTime(TimeOnly.ParseExact(start,"HH:mm",CultureInfo.InvariantCulture));
         return (At(begin),At(end.Length==0?begin.AddHours(1):day.ToDateTime(TimeOnly.ParseExact(end,"HH:mm",CultureInfo.InvariantCulture))));
     }
-    // Adds to the primary calendar under a client-chosen id, so a lost response is settled by
+    // Adds to the chosen calendar (primary when none is given) under a client-chosen id, so a lost response is settled by
     // reading that id back instead of posting again, which could duplicate the event.
-    public async Task AddEvent(string title,string date,string start,string end,Action changed) {
+    public async Task AddEvent(string title,string date,string start,string end,string calendar,Action changed) {
         if(Authorizing)throw new InvalidOperationException("로그인 중에는 변경할 수 없습니다.");
         await gate.WaitAsync();
         try {
@@ -265,7 +277,8 @@ internal sealed class Google : IDisposable
             if(!CalendarWritable)throw new InvalidOperationException("일정을 추가하려면 Google을 다시 연결하세요.");
             var id=Guid.NewGuid().ToString("N");var times=EventTimes(date,start,end);
             var body=new JsonObject{["id"]=id,["summary"]=title.Trim(),["start"]=times.Start,["end"]=times.End};
-            const string path="calendar/v3/calendars/primary/events";var saved=false;
+            var target=calendar.Length==0?"primary":calendarIds.GetValueOrDefault(calendar)??throw new InvalidOperationException("캘린더 목록을 새로고침하세요.");
+            var path="calendar/v3/calendars/"+Uri.EscapeDataString(target)+"/events";var saved=false;
             try{saved=S((await Api(path,HttpMethod.Post,body))["id"]).Length>0;}
             catch(GoogleReauthRequiredException){throw;}
             catch{try{saved=S((await Api(path+"/"+id))["id"])==id;}catch(GoogleReauthRequiredException){throw;}catch{}}
